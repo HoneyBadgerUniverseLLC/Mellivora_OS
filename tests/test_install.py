@@ -439,10 +439,10 @@ def case_write_failure(iso: Path, tmp: str) -> None:
     print("PASS")
 
 
-def case_reinstall_failure(iso: Path, tmp: str) -> None:
-    print("  install: failure after invalidating a previously bootable disk ...",
+def case_reinstall_failure(iso: Path, tmp: str, writes: int = 1) -> None:
+    print(f"  install: failure after {writes} allowed write(s) on a bootable disk ...",
           end=" ", flush=True)
-    target = _blank(tmp, "reinstall-target.img", 128)
+    target = _blank(tmp, f"reinstall-target-{writes}.img", 128)
     with target.open("r+b") as f:
         f.seek(510)
         f.write(b"\x55\xaa")
@@ -453,7 +453,7 @@ def case_reinstall_failure(iso: Path, tmp: str) -> None:
         ser = SerialConsole(ser_path)
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
-        _send(ser, "fi_io 1")  # allow invalidation; fail following format writes
+        _send(ser, f"fi_io {writes}")  # 1: superblock; 2: first bitmap write
         _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_FAIL: filesystem format", 30):
             raise AssertionError("expected post-invalidation format failure: " +
@@ -570,7 +570,8 @@ def main() -> int:
         case_cancel_confirmation(iso, str(workdir))
         case_undersize(iso, str(workdir))
         case_write_failure(iso, str(workdir))
-        case_reinstall_failure(iso, str(workdir))
+        case_reinstall_failure(iso, str(workdir), 1)
+        case_reinstall_failure(iso, str(workdir), 2)
         case_sentinel_untouched(iso, str(workdir))
     finally:
         if "--keep" in args:

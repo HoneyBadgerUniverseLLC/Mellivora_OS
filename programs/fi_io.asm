@@ -12,8 +12,8 @@ FI_OP_IO equ 2
 FI_OP_IO_AT equ 6
 
 start:
-        ; With an argument, allow exactly one write before failing all
-        ; subsequent writes (installer boot-sector invalidation regression).
+        ; With a single digit 1-9, allow that many writes before failing
+        ; subsequent writes (installer format failure regressions).
         mov eax, SYS_GETARGS
         mov ebx, args
         int 0x80
@@ -27,12 +27,15 @@ start:
         jmp .skip_space
 .parse:
         cmp byte [esi], '1'
-        jne .all
+        jb .all
+        cmp byte [esi], '9'
+        ja .all
         cmp byte [esi + 1], 0
         jne .all
         mov eax, SYS_FAULTINJECT
         mov ebx, FI_OP_IO_AT
-        mov ecx, 1
+        movzx ecx, byte [esi]
+        sub ecx, '0'
         mov edx, 1000000
         int 0x80
         jmp .exit

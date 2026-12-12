@@ -742,9 +742,8 @@ crypt_command:
         call hbfs_format
         mov dword [hbfs_format_crypt], 0
 
-        ; hbfs_format reports failure by leaving the volume unmounted rather
-        ; than in CF, and stamping the fields of a volume that was never
-        ; written would claim encryption the disk does not have.
+        ; Never stamp encryption fields on a failed or unmounted format.
+        jc .cc_format_failed
         cmp dword [hbfs_mounted], 0
         je .cc_format_failed
 

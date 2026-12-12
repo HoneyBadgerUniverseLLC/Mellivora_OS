@@ -433,8 +433,10 @@ hbfs_require_writable:
         ret
 
 ; Format: create fresh filesystem
+; Out: CF clear on success, set on any failure.
 hbfs_format:
         pushad
+        cld
 
         ; A formatted volume is v4, unless it is being made encrypted: an
         ; encrypted volume is written through the block layer on the way out,
@@ -509,9 +511,11 @@ hbfs_format:
         mov ecx, HBFS_BITMAP_SIZE
         call hbfs_stamp_run
         mov dword [.fmt_lba], HBFS_BITMAP_START
+        mov dword [.fmt_stride], HBFS_BLOCK_SIZE
         mov dword [.fmt_ptr], hbfs_bitmap_buf
         mov dword [.fmt_left], HBFS_BITMAP_BLOCKS
         call .fmt_write_run
+        jc .fmt_fail
 
         ; Journal area: zero it, so a stale record cannot be replayed.
         mov edi, hbfs_block_buf
@@ -519,9 +523,12 @@ hbfs_format:
         xor eax, eax
         rep stosd
         mov dword [.fmt_lba], HBFS_JOURNAL_LBA
+        ; Reuse the single zero block for every journal write.
+        mov dword [.fmt_stride], 0
         mov dword [.fmt_ptr], hbfs_block_buf
         mov dword [.fmt_left], HBFS_JOURNAL_BLOCKS
         call .fmt_write_run
+        jc .fmt_fail
         mov dword [hbfs_journal_ptr], 0
         mov dword [hbfs_journal_dirty], 0
         mov dword [hbfs_journal_epoch], 0
@@ -536,11 +543,12 @@ hbfs_format:
         mov ecx, HBFS_ROOT_DIR_SIZE
         call hbfs_stamp_run
         mov dword [.fmt_lba], HBFS_ROOT_DIR_START
+        mov dword [.fmt_stride], HBFS_BLOCK_SIZE
         mov dword [.fmt_ptr], hbfs_dir_buf
         mov dword [.fmt_left], HBFS_ROOT_DIR_BLOCKS
         call .fmt_write_run
+        jc .fmt_fail
         jmp  .fmt_written
-.fmt_dir_done:
 
         ; Write one block per iteration from .fmt_ptr at .fmt_lba, .fmt_left
         ; times. The counters live in memory because the disk routine does not
@@ -552,17 +560,23 @@ hbfs_format:
         mov  ecx, HBFS_SECTORS_PER_BLK
         mov  esi, [.fmt_ptr]
         call ata_write_sectors
-        jc   .fmt_fail
+        jc   .fmt_run_fail
         add  dword [.fmt_lba], HBFS_SECTORS_PER_BLK
-        add  dword [.fmt_ptr], HBFS_BLOCK_SIZE
+        mov  eax, [.fmt_stride]
+        add  dword [.fmt_ptr], eax
         dec  dword [.fmt_left]
         jmp  .fmt_write_run
 .fmt_run_done:
+        clc
+        ret
+.fmt_run_fail:
+        stc
         ret
 
 .fmt_lba:  dd 0
 .fmt_ptr:  dd 0
 .fmt_left: dd 0
+.fmt_stride: dd 0
 .fmt_written:
 
 
@@ -602,16 +616,20 @@ hbfs_format:
         call vga_print
 
         popad
+        clc
         ret
 
 .fmt_fail:
         mov  dword [hbfs_mounted],      0
         mov  dword [hbfs_read_only],    0
         mov  dword [hbfs_total_blocks], 0
+        mov  dword [hbfs_bitmap_valid], 0
+        mov  dword [dir_cache_lba], -1
         mov  esi, msg_hbfs_format_err
         call vga_print
 
         popad
+        stc
         ret
 
 ;=======================================================================
