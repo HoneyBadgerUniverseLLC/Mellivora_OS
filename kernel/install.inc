@@ -510,6 +510,15 @@ inst_perform:
         call inst_verify
         jc .ipf_verify_fail
 
+        ; Walk the same CRC-checked archive again, but do not create anything.
+        ; The verifier reloads directories and reads payload sectors directly.
+        call blk_cache_flush
+        mov dword [dir_cache_lba], -1
+        mov byte [live_verify_only], 1
+        call live_populate
+        mov byte [live_verify_only], 0
+        jc .ipf_verify_fail
+
         ; Mark bootable, and verify the mark itself.
         call inst_write_bootsector
         jc .ipf_boot_fail
@@ -878,6 +887,78 @@ inst_verify:
         mov esi, msg_inst_vf_fs
         call serial_print
 .iv_fail:
+        popad
+        stc
+        ret
+
+;-----------------------------------------------------------------------
+; Verify one entry from the archive, with its parent already selected.
+; Fresh installation creates contiguous, uncompressed files. Refuse an
+; unexpected representation rather than interpreting it as contiguous data.
+inst_verify_archive_entry:
+        pushad
+        mov dword [dir_cache_lba], -1
+        call hbfs_load_root_dir
+        jc .iva_fail
+        mov esi, [live_populate.lp_name]
+        call hbfs_find_file
+        jc .iva_fail
+        cmp dword [live_populate.lp_type], 0
+        jne .iva_file
+        cmp byte [edi + HBFS_DE_TYPE], FTYPE_DIR
+        jne .iva_fail
+        mov eax, [edi + HBFS_DE_BLOCK]
+        mov ecx, [edi + HBFS_DE_BLKCNT]
+        test ecx, ecx
+        jz .iva_fail
+        cmp ecx, HBFS_ROOT_DIR_BLOCKS
+        ja .iva_fail
+        add ecx, eax
+        jc .iva_fail
+        cmp ecx, [hbfs_total_blocks]
+        ja .iva_fail
+        ; Traverse and reload the directory itself, including empty ones.
+        mov esi, [live_populate.lp_name]
+        call cmd_cd_internal
+        test eax, eax
+        jnz .iva_fail
+        mov dword [dir_cache_lba], -1
+        call hbfs_load_root_dir
+        jc .iva_fail
+        jmp .iva_ok
+.iva_file:
+        cmp byte [edi + HBFS_DE_TYPE], FTYPE_FILE
+        jne .iva_fail
+        test word [edi + HBFS_DE_FLAGS], HBFS4_DE_EXTENTS | HBFS4_DE_COMPRESSED
+        jnz .iva_fail
+        mov ecx, [live_populate.lp_size]
+        cmp ecx, [edi + HBFS_DE_SIZE]
+        jne .iva_fail
+        mov ebx, ecx
+        add ebx, HBFS_BLOCK_SIZE - 1
+        jc .iva_fail
+        shr ebx, 12
+        cmp ebx, [edi + HBFS_DE_BLKCNT]
+        ja .iva_fail
+        mov eax, [edi + HBFS_DE_BLOCK]
+        cmp eax, [hbfs_total_blocks]
+        jae .iva_fail
+        add ebx, eax
+        jc .iva_fail
+        cmp ebx, [hbfs_total_blocks]
+        ja .iva_fail
+        test ecx, ecx
+        jz .iva_ok
+        shl eax, 3
+        add eax, HBFS_DATA_START
+        mov esi, [live_populate.lp_data]
+        call inst_verify_range
+        jc .iva_fail
+.iva_ok:
+        popad
+        clc
+        ret
+.iva_fail:
         popad
         stc
         ret

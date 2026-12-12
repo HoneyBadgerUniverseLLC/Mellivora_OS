@@ -97,6 +97,19 @@ repair_claim_extent:
         push esi
         push edi
 
+        mov eax, [edi + HBFS_DE_BLKCNT]
+        mov [.rce_expected], eax
+        mov eax, [edi + HBFS_DE_SIZE]
+        ; ceil(size / 4096) without overflowing at 4 GiB.
+        mov edx, eax
+        shr eax, 12
+        and edx, HBFS_BLOCK_SIZE - 1
+        jz .rce_size_ok
+        inc eax
+.rce_size_ok:
+        cmp eax, [.rce_expected]
+        ja .rce_bad
+        mov dword [.rce_total], 0
         mov ebx, [edi + HBFS_DE_BLOCK]          ; extent block number
         cmp ebx, [hbfs_total_blocks]
         jae .rce_bad
@@ -136,6 +149,8 @@ repair_claim_extent:
         mov edx, [esi + 4]
         test edx, edx
         jz .rce_bad
+        add [.rce_total], edx
+        jc .rce_bad
         cmp eax, [hbfs_total_blocks]
         jae .rce_bad
         add eax, edx
@@ -148,6 +163,9 @@ repair_claim_extent:
         add esi, HBFS4_EXTENT_RECORD
         dec dword [.rce_left]
         jnz .rce_run
+        mov eax, [.rce_total]
+        cmp eax, [.rce_expected]
+        jne .rce_bad
 
         pop edi
         pop esi
@@ -165,6 +183,8 @@ repair_claim_extent:
         stc
         ret
 .rce_left: dd 0
+.rce_expected: dd 0
+.rce_total: dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_entry - check one entry, claim what it owns, name a child to walk
@@ -541,7 +561,11 @@ repair_scan:
         mov dword [repair_shared], 0
         mov dword [repair_mode], 1
         call repair_pass
+        ; Keep any error detected by either pass. Do not double count a
+        ; persistent defect, but never discard a second-pass read failure.
         mov eax, [.rs_bad]
+        cmp eax, [repair_bad]
+        cmovb eax, [repair_bad]
         mov [repair_bad], eax
 
         ; A check-only run stops here: the walk cleared referenced bits in the
@@ -552,6 +576,11 @@ repair_scan:
         ; marked free. Read it back instead.
         cmp dword [repair_fix_wanted], 0
         je .rs_reload
+        ; A refused fix must restore the original bitmap too.
+        cmp dword [repair_bad], 0
+        jne .rs_reload
+        cmp dword [repair_shared], 0
+        jne .rs_reload
 
         ; A fix rebuilds the bitmap from the same walk, so the buffer already
         ; holds what the volume should say: one bit per referenced block.

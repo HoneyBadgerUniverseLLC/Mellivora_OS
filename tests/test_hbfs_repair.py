@@ -576,6 +576,38 @@ def case_v4_overlapping_extents(base: Path, work: Path) -> None:
     check("an overlapping run is never 'fixed'", not fixed["fixed"], fixed["verdict"])
 
 
+def case_v4_extent_count(base: Path, work: Path) -> None:
+    global CASES
+    CASES += 1
+    image = work / "v4-extent-count.img"
+    print("\nv4 extent count inconsistent with entry")
+    build_v4_image(image, fragments=3)
+    img = Image(image)
+    data, _ = img.entry("frag.txt")
+    count = struct.unpack_from("<I", data, BLKCNT)[0]
+    img.patch_entry("frag.txt", blocks=count + 1)
+    # Keep the root metadata checksum valid: test the inconsistency itself,
+    # not a torn directory.
+    import populate
+    img.f.seek(ROOT_DIR_LBA * 512)
+    root = bytearray(img.f.read(ROOT_DIR_BLOCKS * 4096))
+    populate.stamp_run_checksum(root)
+    img.f.seek(ROOT_DIR_LBA * 512)
+    img.f.write(root)
+    img.close()
+    ok, report = fsck_strict(image)
+    check("offline checker rejects inconsistent count", not ok,
+          report[-300:])
+    result = repair(image)
+    counts = result["counts"] or {}
+    check("repair detects the invalid extent count",
+          (counts.get("bad") or 0) >= 1, repr(counts))
+    fixed = repair(image, fix=True)
+    check("repair refuses inconsistent extent count",
+          fixed["issues"] and not fixed["fixed"], fixed["verdict"])
+
+
+
 CASE_FUNCS = [
     ("clean", case_clean),
     ("leak", case_leak),
@@ -589,6 +621,7 @@ CASE_FUNCS = [
     ("interrupted-fix", case_interrupted_fix),
     ("v4-extent", case_v4_clean),
     ("v4-overlap", case_v4_overlapping_extents),
+    ("v4-extent-count", case_v4_extent_count),
 ]
 
 
