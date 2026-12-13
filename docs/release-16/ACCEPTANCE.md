@@ -8,7 +8,7 @@ not run, unsupported and passed. No fictional completion percentages.
 | --- | --- | --- |
 | Latest 15.x fixes reconciled | Verified (A1) | v15.2.0 tag `24c8181` is an ancestor of baseline `c83c26f`; nothing outstanding from the 15.x line |
 | Clean baseline, strict regressions and scorecard | Verified (A1, QEMU TCG) | `make full`/`lint`/`check-parity`/`check-boot` clean; `check-runtime` 193/193 (after A1-15 fix); `check-twovm` 56/56; remaining strict gates 419/419 exit 0 |
-| HBFS v3/v4 compatibility and failure recovery | Pending | |
+| HBFS v3/v4 compatibility and failure recovery | Verified (A2, QEMU TCG) | Host suites green (format-selection 3/3, journal 11/11, checksum 29/29, extents 15/15, v4-mount, v4-recovery, test_hbfs 2764/2764); guest fault/crash gates green; `check-journal-crash` 10 000 iterations exit 0 |
 | HBFS v5 design approval and format safety | Pending | |
 | v5 scalable journal and >2 GiB qualification, if included | Pending | |
 | Burrows 1.0 and core app journeys | Pending | |
@@ -148,6 +148,43 @@ media mixing/playback (14).
   evidence remain separate B1 work.
 - Physical-hardware and UTM evidence cannot be produced in this session; those
   rows remain owner-authorized work (B1).
+
+## A2 — Storage and reliability (in progress)
+
+A2 qualifies HBFS v3/v4 mount, read/write, format selection, repair, rollback,
+fail-closed recovery and installer integrity on the A1 baseline. v4 default and
+v5 implementation are deliberately **not** being done without the owner gates.
+
+### Host-side HBFS suites (A1 baseline `0064f61`)
+
+| Suite | Result |
+| --- | --- |
+| `tests/test_hbfs_format_selection.py` | exit 0 (v3/v4 preserved, explicit mismatch and unknown-superblock refusal byte-identical) |
+| `tests/test_hbfs_journal.py` | 11/11, exit 0 |
+| `tests/test_hbfs_checksum.py` | 29/29, exit 0 |
+| `tests/test_hbfs_extents.py` | 15/15, exit 0 |
+| `tests/test_v4_mount.py` | exit 0 — all v4 mount checks (mount/refusal, 8/8 checksum regions, fragmented/inline files, extent create/truncate/delete, descriptor I/O, program loader, writer, reformat, read-only/corrupted refusal byte-identical) |
+| `tests/test_hbfs_v4_recovery.py` | exit 0 — 397 entries, 2728 allocated, strict fsck consistent after fault/recovery cycles |
+| `tests/test_hbfs.py` | 2764/2764, exit 0 |
+| `make check-journal-crash` (10 000 iterations, host model) | exit 0, 8 m 18 s — 11/11 host checks, "10000 random crash/replay iterations leave a consistent volume" |
+
+### Guest fault, crash and recovery gates (run green in A1's strict pass)
+
+`check-durability` 8/8 power-cut iterations; `check-disk-fault` 26 positions
+strict-fsck clean; `check-sett-crash` 18 crash points none mixed;
+`check-repair` and `check-repair-cases` 13/13; `check-multidev` 37/37;
+`check-crypt` (AES-256-XTS v3); `fsck` strict. All exit 0.
+
+### Deliberately not done in A2 yet
+
+- **v4 default**: the kernel formatter still writes v3; v4 remains optional.
+  Defaulting v4 is a release decision (prompt 06) that needs the full v3/v4
+  matrices plus owner approval of a format default change.
+- **v5**: design-only. [HBFS-V5-DESIGN-HANDOFF.md](../engineering-prompts/HBFS-V5-DESIGN-HANDOFF.md)
+  exists; no v5 code or format change is made without owner review of the
+  format/ABI and invariants.
+- **Encryption**: volume encryption stays v3 (AES-256-XTS); no v4 encryption
+  claim is made.
 
 ## Defect register
 
