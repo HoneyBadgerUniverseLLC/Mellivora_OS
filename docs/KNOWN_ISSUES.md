@@ -1,12 +1,13 @@
 # Known issues — Mellivora 15.2.0
 
-This is the open-issue list for the 15.2.0 candidate. It is deliberately short:
+This is the open-issue list for the 15.2.0 release. It is deliberately short:
 anything that is fixed has its own entry in [CHANGELOG](../CHANGELOG.md) and the
 qualification ledger ([docs/release-15.2.0/QUALIFICATION.md](release-15.2.0/QUALIFICATION.md)).
 
 Severity is about the effect on a user of the release, not about how hard the
-fix is. `HIGH` items must be closed before publication; `MEDIUM` and `LOW` may
-ship if they are documented here.
+fix is. `HIGH` items normally block publication; the maintainer explicitly authorized
+15.2.0 publication before final CI completed. `MEDIUM` and `LOW` items may
+ship if documented here.
 
 ## Open
 
@@ -41,13 +42,14 @@ the ISO before restarting, or select option 4 on the optical boot menu.
 Keyboard repeat is functional but slow in the PS/2 control. Burrows is
 experimental and is not a release acceptance gate.
 
-### HIGH — GitHub CI has not run on the candidate commit
+### HIGH — final CI was pending at publication
 
-The local `make check-strict` is not CI. The run that failed on PR #8
-(`FAULT_FAIL write after clear failed`) was on code that predates the HBFS
-fixes in this tree; the fault case is now covered locally five times in a row,
-twice in one boot, and after crash recovery, but a green CI run on the
-candidate commit is still required.
+The corrected multi-device regression passed all 37 checks locally; the
+preceding candidate passed the installer ISO and live/native install checks.
+The final release commit was published on December 13, 2026 while full CI
+was running. See [release-commit CI](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/runs/49117829686)
+and [installer packaging](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/runs/49117845333)
+for the actual results. Do not infer final qualification from the release tag.
 
 ### MEDIUM — a directory whose own block is marked free is not repaired
 
