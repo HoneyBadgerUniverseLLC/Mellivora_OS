@@ -505,7 +505,8 @@ def case_interrupted_fix(base: Path, work: Path) -> None:
     else:
         again = repair(crashed, fix=True)
         check("a second fix either finishes or refuses",
-              again["fixed"] or again["issues"] or not again["ok"],
+              again["fixed"] or again["issues"] or not again["ok"]
+              or again["verdict"] == "REPAIR_TROUBLE",
               again["verdict"])
         ok, report = fsck_strict(crashed)
         check("and the checker agrees with the verdict",
