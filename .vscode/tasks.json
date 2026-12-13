@@ -158,6 +158,150 @@
         "panel": "dedicated",
         "reveal": "always"
       }
+    },
+    {
+      "label": "16: baseline build and host contracts",
+      "type": "shell",
+      "command": "make full && make lint check-parity",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: strict release regression",
+      "type": "shell",
+      "command": "make check-strict",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: storage durability and recovery",
+      "type": "shell",
+      "command": "make check-disk-fault check-durability check-repair check-repair-cases check-multidev CHECK_ALLOW_SKIP=0",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: Burrows and core desktop",
+      "type": "shell",
+      "command": "make check-desktop check-bhive CHECK_ALLOW_SKIP=0",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: networking and multitasking",
+      "type": "shell",
+      "command": "make check-runtime check-twovm check-smp CHECK_ALLOW_SKIP=0",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: live and native install qualification",
+      "type": "shell",
+      "command": "make check-live-iso check-live check-install check-ehci-kbd CHECK_ALLOW_SKIP=0",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: extended 24-hour containment",
+      "type": "shell",
+      "command": "SOAK_MINUTES=1440 make soak",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: extended crash recovery",
+      "type": "shell",
+      "command": "CRASH_ITERS=10000 make crash-soak",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "16: documentation and status",
+      "type": "shell",
+      "command": "make check-docs check-doc-claims validate-version && git status --short --branch && cat docs/release-16/ACCEPTANCE.md",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
     }
   ]
 }

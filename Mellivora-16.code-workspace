@@ -1,0 +1,25 @@
+{
+  "folders": [
+    {
+      "name": "Mellivora/OS 16 \u2014 Magnum Opus",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "window.title": "Mellivora/OS 16 \u2014 ${activeEditorShort}",
+    "editor.formatOnSave": false,
+    "files.watcherExclude": {
+      "**/.git/**": true,
+      "**/.build/**": true
+    },
+    "search.exclude": {
+      "**/.build/**": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-vscode.cpptools",
+      "github.copilot-chat"
+    ]
+  }
+}
