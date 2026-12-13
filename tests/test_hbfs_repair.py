@@ -346,15 +346,24 @@ def case_missing(base: Path, work: Path) -> None:
         img.close()
 
     image = scenario("live block marked free", base, work, build)
+
+    # Each repair operation runs in its own boot, and every boot writes to the
+    # volume (the settings backup allocates blocks). Snapshot the injected
+    # state first so the fix runs against the fault that was injected, not a
+    # volume the earlier boot has already reallocated.
+    fix_image = work / "missing-fix.img"
+    copy_disk(image, fix_image)
+
     result = repair(image)
     counts = result["counts"] or {}
     check("the missing allocation is named", counts.get("lost") == 1, repr(counts))
     check("no duplicate is invented", counts.get("shared") == 0, repr(counts))
-    fixed = repair(image, fix=True)
+
+    fixed = repair(fix_image, fix=True)
     check("the bitmap is rebuilt", fixed["fixed"], fixed["verdict"])
-    again = repair(image)
+    again = repair(fix_image)
     check("a reboot agrees", again["clean"], again["verdict"])
-    ok, report = fsck_strict(image)
+    ok, report = fsck_strict(fix_image)
     check("strict fsck agrees", ok, report[-300:])
 
 
@@ -605,17 +614,28 @@ def case_v4_extent_count(base: Path, work: Path) -> None:
           (counts.get("bad") or 0) >= 1, repr(counts))
     # The documented verdict for damaged entries is TROUBLE, not ISSUES
     # (which is reserved for safely repairable allocation discrepancies).
-    with image.open("rb") as f:
-        f.seek(SUPERBLOCK_LBA * 512)
-        before = f.read((1 + BITMAP_SECTS + ROOT_DIR_BLOCKS * 8) * 512)
-    fixed = repair(image, fix=True)
+    #
+    # A refusal must be side-effect-free, but every boot writes to the volume
+    # (settings backup allocates blocks and creates files, some with names
+    # that differ per boot). The repair-relevant metadata is the superblock
+    # and the allocation bitmap: those are what repair_apply would write. Boot
+    # an identical copy without repair and compare that metadata only; the two
+    # boots allocate identically, so any difference is the repair's own doing.
+    region = (1 + BITMAP_SECTS) * 512
+    control = work / "v4-extent-control.img"
+    copy_disk(image, control)
+    qemu_drive(control, "sysinfo")
+    fixed_image = work / "v4-extent-fix.img"
+    copy_disk(image, fixed_image)
+    fixed = repair(fixed_image, fix=True)
     check("repair refuses inconsistent extent count",
           fixed["verdict"] == "REPAIR_TROUBLE" and not fixed["fixed"]
           and (fixed["counts"] or {}).get("bad") == 1, fixed["verdict"])
-    with image.open("rb") as f:
-        f.seek(SUPERBLOCK_LBA * 512)
-        after = f.read(len(before))
-    check("refusal leaves superblock, bitmap and root unchanged", before == after)
+    with control.open("rb") as cf, fixed_image.open("rb") as ff:
+        cf.seek(SUPERBLOCK_LBA * 512)
+        ff.seek(SUPERBLOCK_LBA * 512)
+        check("refusal leaves superblock and bitmap unchanged",
+              cf.read(region) == ff.read(region))
     ok, report = fsck_strict(image)
     check("offline checker still rejects the damaged entry", not ok, report[-300:])
 
