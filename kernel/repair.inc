@@ -559,6 +559,8 @@ repair_scan:
         cld
         rep stosd
         mov dword [repair_shared], 0
+        ; Count this pass independently before combining the two verdicts.
+        mov dword [repair_bad], 0
         mov dword [repair_mode], 1
         call repair_pass
         ; Keep any error detected by either pass. Do not double count a

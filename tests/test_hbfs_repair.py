@@ -602,9 +602,21 @@ def case_v4_extent_count(base: Path, work: Path) -> None:
     counts = result["counts"] or {}
     check("repair detects the invalid extent count",
           (counts.get("bad") or 0) >= 1, repr(counts))
+    # The documented verdict for damaged entries is TROUBLE, not ISSUES
+    # (which is reserved for safely repairable allocation discrepancies).
+    with image.open("rb") as f:
+        f.seek(SUPERBLOCK_LBA * 512)
+        before = f.read((1 + BITMAP_SECTS + ROOT_DIR_BLOCKS * 8) * 512)
     fixed = repair(image, fix=True)
     check("repair refuses inconsistent extent count",
-          fixed["issues"] and not fixed["fixed"], fixed["verdict"])
+          fixed["verdict"] == "REPAIR_TROUBLE" and not fixed["fixed"]
+          and (fixed["counts"] or {}).get("bad") == 1, fixed["verdict"])
+    with image.open("rb") as f:
+        f.seek(SUPERBLOCK_LBA * 512)
+        after = f.read(len(before))
+    check("refusal leaves superblock, bitmap and root unchanged", before == after)
+    ok, report = fsck_strict(image)
+    check("offline checker still rejects the damaged entry", not ok, report[-300:])
 
 
 
