@@ -257,6 +257,9 @@ $(C_OBJ_DIR)/libsodium/%.o: $(LIBSODIUM_DIR)/src/%.c
 # and the start-up in c/rt/start.c, so a program is one main() and no boilerplate.
 C_PROGS = $(patsubst c/prog/%.c,programs/%.bin,$(wildcard c/prog/*.c))
 
+$(C_OBJ_DIR)/prog/pilot.o: c/prog/universal/pilot_core.h
+$(C_OBJ_DIR)/prog/tessera.o: c/prog/universal/tessera_engine.h
+
 $(C_OBJ_DIR)/%.o: c/%.c $(C_INCS) Makefile
 	@mkdir -p $(dir $@)
 	$(C_CC) $(C_CFLAGS) -o $@ $<
