@@ -6,8 +6,8 @@ not run, unsupported and passed. No fictional completion percentages.
 
 | Gate | Status | Evidence |
 | --- | --- | --- |
-| Latest 15.x fixes reconciled | Pending | c83c26f baseline only |
-| Clean baseline, strict regressions and scorecard | Pending | |
+| Latest 15.x fixes reconciled | Verified (A1) | v15.2.0 tag `24c8181` is an ancestor of baseline `c83c26f`; nothing outstanding from the 15.x line |
+| Clean baseline, strict regressions and scorecard | Partially verified (A1) | Build/lint/parity/boot clean; `check-runtime` 193/193 after de-flake fix (A1-15); `check-twovm` and later gates not yet run in this session |
 | HBFS v3/v4 compatibility and failure recovery | Pending | |
 | HBFS v5 design approval and format safety | Pending | |
 | v5 scalable journal and >2 GiB qualification, if included | Pending | |
@@ -27,6 +27,127 @@ not run, unsupported and passed. No fictional completion percentages.
 | Independent install, reboot, persistence, fsck, sentinel | Pending | |
 | Owner acceptance, public downloads and checksums | Pending | |
 
+## A1 — Baseline and audit (2026-12-13)
+
+Milestone A1 is the only milestone in progress. Everything below is measured on
+the A1 source commit, never inferred from the 15.2.0 record.
+
+### Source and reconciliation
+
+| Item | Value |
+| --- | --- |
+| Branch | `development/mellivora-16` |
+| Source commit | `0064f6132eb9917c11180674a4e24239faa6a6b6` |
+| Baseline (parent) | `c83c26f5f03cdd621a2d34fd79ed4dcac03aef34` = `main` tip, 15.2.0 post-release docs |
+| v15.2.0 tag | `24c8181e060a0075cab64e0fcfd082dc877c459a` |
+| 15.x fixes reconciled | v15.2.0 tag is an ancestor of the baseline; the baseline adds only the post-release doc commit `c83c26f`. Nothing from the 15.x line is outstanding. |
+
+### Environment, toolchain and resource baseline
+
+| Item | Value |
+| --- | --- |
+| Host | macOS 27.3 (Build 26C5047e), Darwin arm64 |
+| CPU | Apple M5 Max, 18 cores |
+| RAM | 64 GiB |
+| QEMU | 10.0.3, x86 guest under TCG (arm64 host: no KVM) — this is the QEMU TCG profile, not KVM |
+| NASM | 2.16.03 |
+| C compiler | i686-elf-gcc 16.1.0 (cross) |
+| C linker | i686-elf-ld 2.46 (GNU Binutils 2.46.0.20260210) |
+| make | GNU Make 3.81 |
+| Python | 3.13.6 |
+| xorriso | 1.5.6.pl02 |
+| clang (host) | Apple clang 17.0.0 |
+| Disk image | 2 147 483 648 bytes (2 GiB), sha256 `6d3034fbdc096c71378bf5e0ba91790352ada8def89b818287374293b8739825` |
+
+### Commands run and results
+
+| Command | Result |
+| --- | --- |
+| `git worktree list`, ancestry checks | Correct worktree, tag ancestry confirmed |
+| `sh tools/find_c_toolchain.sh` | cc `i686-elf-gcc` 16.1.0, ld `i686-elf-ld` |
+| `make full` | exit 0, 62 s; 389 files, 2726 blocks used, 520453 blocks free |
+| `make lint` | exit 0; 99 documents, 137 built-ins, 14/14 manifests, 9/9 doc-claim checks |
+| `make check-parity` | 21 checks passed; scorecard 10 pass / 4 partial / 0 fail |
+| `make check-boot CHECK_ALLOW_SKIP=0` | exit 0, 3.5 s; boot self-tests CPU/LOCK/PMM/FPU/AES/LZ/ARGON2/FONT all OK |
+| `make check-strict` | exit 2, 40 m 16 s; failed at `check-runtime` with exactly 1 of ~250 runtime cases — see A1-15 |
+| `make check-runtime CHECK_ALLOW_SKIP=0` (re-run) | exit 0, 193/193 runtime cases PASS — first failure confirmed a TCG timing flake (A1-15) |
+
+### 14-job parity scorecard reconciliation
+
+The scorecard (`tools/parity_scorecard.py`) computes each row from static
+probes, not from a live run. A1 reconciles each probe with the workflow test
+that actually exercises it. All 14 "pass" probes resolve to `run_case` entries
+in `tests/test_runtime.sh` (executed by `make check-runtime`) or `"run"` steps
+in `tests/test_two_vms.sh` (executed by `make check-twovm`); both gates run in
+`make check-strict` and in GitHub CI. Static presence is not treated as a
+runtime pass — the strict run below is the evidence.
+
+| # | Job | Scorecard | Backing workflow test | Probe |
+|---|---|---|---|---|
+| 1 | Log on | Pass | `check-runtime` | 3 `run_case` (logon authenticates; two desktops; profile dirs) |
+| 2 | Manage users | Pass | `check-runtime` | 2 `run_case` (control panel; property sheet) |
+| 3 | Run services | Pass | `check-runtime` | 3 `run_case` (start before logon; dependency cycle; crash-loop) |
+| 4 | Configure | Pass | `check-runtime` | 3 `run_case` (Sett typed/abort/commit) |
+| 5 | Install software | Pass | `check-runtime` | 1 `run_case` (install/register/open/uninstall) |
+| 6 | Use the desktop | Pass | `check-runtime` | 1 `run_case` (file ops + associations end to end) |
+| 7 | Multitask hard | Partial | — | missing: `reliability-soak.yml SOAK_MINUTES=1440` (24 h) |
+| 8 | Network | Pass | `check-twovm` | 4 steps (ifconfig; net use; net logon; net put over the wire) |
+| 9 | Print | Pass | `check-runtime` | 1 `run_case` (queue cancels one, completes others) |
+| 10 | Detect hardware | Partial | — | missing: kernel `pnp_` (PnP enumeration) |
+| 11 | Survive failure | Partial | — | missing: kernel `crash_dump`/`kernel_dump`; `safe_mode` |
+| 12 | Develop for it | Pass | `check-runtime` | `tcc` program + kernel `pe_load_program` + `lib_resolve_imports` |
+| 13 | Administer remotely | Pass | `check-twovm` | 3 steps (net svc; net cfg; net console) + kernel `rpc_` |
+| 14 | Play media | Partial | — | missing: kernel `audio_mix`; `video_play`/`video_decode` |
+
+The four partial rows name the four partial parity jobs the roadmap still owes:
+24-hour containment (7), PnP/power (10), dumps/safe mode/recovery (11) and
+media mixing/playback (14).
+
+### Unfinished subsystem, app, doc and debt inventory
+
+- **Waves** (docs/ROADMAP.md): M0, M1, M2, M5 closed; M3 (HBFS v5), M4
+  (configuration/services), M6 (shell/UX), M7 (networking), M8 (devices/media),
+  M9 (reliability) and M10 (ecosystem) remain open.
+- **Named open items** the roadmap records rather than hides: per-user privilege
+  model over the share protocol; `packet_fuzz` at 1 000 000 frames (fails at
+  12 000–21 000 mixed); `net_test` fragmentation/reassembly and `share_test`
+  at 1 000 files; Den services snap-in.
+- **Programs/apps**: 303 NASM programs, 52 C sources, 18 reusable `.inc`
+  libraries, 46 sample sources, 14 curated Burrows launcher apps
+  (`docs/app-catalog.json`, 14 manifests). The full build installs 389 files
+  (programs, samples, libraries); the launcher presents 14 curated apps, so
+  the "hundreds of utilities at first launch" gap is mitigated, not audited
+  per-app.
+- **Vendored third-party code**: `c/crypto/libsodium` (112 files, ~768 KiB) is
+  vendored for the SSH/crypto work; license/provenance review belongs to B2.
+- **Large modules**: `kernel/shell.inc` 12 276 lines, `kernel/burrows.inc`
+  11 438 lines — the split-by-family refactor POLISH_PLAN names is still open.
+- **Guest-native SSH** (`kernel/sshd.inc`, `kernel/sshhost.inc`) is in-tree while
+  the root-level `REMOTE_ACCESS_PROGRESS.md` still describes the work as an
+  unmerged experiment on `dev/remote-access-ssh`. The journal is stale relative
+  to the tree and needs a disposition.
+- **Browser edition** is blocked on the CPU floor (`cpu_require_pentium4`
+  requires family ≥ 15; v86 advertises family 6 with FXSR/SSE/SSE2). Honest and
+  recorded in `browser/CPU-COMPAT.md`; the floor change is a maintainer policy
+  call, not made.
+- **Fixed ceilings** (docs/spec/README.md) remain as contract gaps: 128 live
+  tasks, ~1 MB user program window, 2 GiB volume, 455-entry directories, 16 KiB
+  journal, 2-level paging, serial crash evidence, 100 Hz time.
+- **POLISH_PLAN items already resolved in-tree** (so they are not re-opened):
+  two-VM disposable images (`-snapshot` in `tests/test_two_vms.sh`); the
+  `sanitize` target is now an explicit alias for `check-clean` with "no
+  sanitizer is enabled" (Makefile).
+
+### Blockers and limitations (A1)
+
+- QEMU runs under TCG on this arm64 host, so guest timing is not comparable to
+  KVM or the recorded CI profiles; QEMU TCG and KVM results must stay separate.
+- Physical-hardware and UTM evidence cannot be produced in this session; those
+  rows remain owner-authorized work (B1).
+- `make check-strict` failed once at `check-runtime` (A1-15); the re-run passed
+  193/193 after a test-only wait-budget fix. `check-twovm` and every later gate
+  have not yet run in this session — they remain the next A1 step.
+
 ## Defect register
 
 For each defect record priority, source path, minimal reproduction,
@@ -34,3 +155,26 @@ expected/actual result, proposed smallest correction, regression test,
 commit and disposition. P0 and P1 block release unless the owner explicitly
 changes supported scope without hiding risk. Do not mark tests passed
 until executed. Preserve logs and earlier failed evidence.
+
+A1 audit result: no confirmed open **P0** (data loss / security / crash)
+defect remains in the baseline — the HBFS commit-propagation and
+fail-closed classes were fixed in the 15.2.0 line. The ledger below is the
+P1 broken journeys and P2 polish/debt found in A1.
+
+| ID | P | Defect | Source | Minimal reproduction | Smallest correction | Regression test | Disposition |
+|---|---|---|---|---|---|---|---|
+| A1-01 | P1 | `repair` under-reports double block ownership and can call a doubly-owned volume `REPAIR_FIXED` | `kernel/repair.inc` | Free a live file's block in the bitmap, `repair fix`, then strict `fsck_hbfs.py` | Count entries that claim an already-claimed block directly in `shared`; refuse when non-zero | A `check-repair` case injecting a doubly-claimed block, requiring refusal or accurate `shared` | Open |
+| A1-02 | P1 | `repair` cannot fix a directory whose own block is marked free; refuses safely but overstates leaks | `kernel/repair.inc` | Free a directory's own block in the bitmap, run `repair` | Repair the directory's own allocation after the walk, or fail with a message naming the offline checker | A repair case with a freed directory block reaching `REPAIR_CLEAN` or a named refusal | Open |
+| A1-03 | P1 | Intermittent live root setup failure; archive validation fails on some boots, root cause unestablished | live/install path | Warm optical reboot / repeated live boot | Continue fault-isolation of the archive validation and BIOS read path | Repeated live-boot loop that fails on any archive-validate abort | Open (investigation) |
+| A1-04 | P1 | Network stack loses the receive ring under mixed malformed frames at 12 000–21 000 frames | `kernel/net.inc`, `e1000.inc`, `rtl8139.inc` | `make check-fuzz` | Fix ring-reclaim/interrupt path for mixed frame traffic | `check-fuzz` at 1 000 000 mixed frames | Open (gate not in `check`) |
+| A1-05 | P1 | `/admin` share grants SYSTEM instead of the client's own rights; impersonation carries no authority | `kernel/share.inc`, `kernel/rpc.inc` | Two-VM `net logon` as a non-admin, then an admin-denied action | Authenticate a user, not just a secret, and apply per-user rights | Two-VM step: non-admin denied an admin-only operation over the wire | Open (M7) |
+| A1-06 | P2 | Persistent I/O failure latches the volume read-only until reboot | `kernel/hbfs.inc` journal rollback path | Fail a write, then fail the rollback write | Clear the latch on a successful later write, or document a retry | Disk-fault gate asserting writes resume without reboot | Open (documented contract) |
+| A1-07 | P2 | Optical boot order after install: must eject ISO or pick option 4 | boot/installer menu | Install, reboot with the ISO still present | Default to the installed disk when it is bootable | Installer gate covering boot-with-ISO-present | Open |
+| A1-08 | P2 | USB coverage limited to one active device on single-level full-speed hubs | `kernel/usb.inc`, `kernel/ehci.inc` | Attach two hubs or an xHCI device | Extend enumeration to nested hubs / xHCI | USB gate with a nested hub | Open (M8) |
+| A1-09 | P2 | PS/2 keyboard repeat slow | `kernel/` PS/2 path | Hold a key in the shell | Tune repeat rate/delay | Interactive-only; record in QA | Open |
+| A1-10 | P2 | Physical PC support experimental: Dell ACPI DSDT page fault, reset on launching Tetris | ACPI/`acpi.inc`, physical boot | Dell Core 2 Live USB boot | Minimal reproducer, then bounded fix or explicit unsupported list | Owner-authorized physical gate (B1) | Open (owner-authorized) |
+| A1-11 | P2 | `REMOTE_ACCESS_PROGRESS.md` describes guest SSH as an unmerged experiment while `kernel/sshd.inc` is in-tree | root-level doc vs. tree | Read the journal against `git log -- kernel/sshd.inc` | Update or retire the journal; record the SSH feature's actual state | `make check-docs` covers the doc set | Open |
+| A1-12 | P2 | Browser edition blocked on CPU family ≥ 15 proxy; v86 is family 6 with FXSR/SSE/SSE2 | `kernel/cpu.inc`, `browser/` | Boot the browser payload; observe `CPU_UNSUPPORTED` | Maintainer policy call: floor on feature set vs. family | Browser boot gate after the decision | Open (policy) |
+| A1-13 | P2 | Durable commit marker with a failed clean-superblock write shows a dirty-journal warning until reboot (safe) | `kernel/hbfs.inc` commit path | Kill the machine after commit marker, before clean write | Re-clean on mount when the replayed log was a no-op | Disk-fault gate asserting no stale warning | Open |
+| A1-14 | P2 | `make live` refuses to overwrite a published disc | `Makefile` / `tools/live_iso.py` | `make live` beside a published manifest | None — safety rule; documented in KNOWN_ISSUES | — | By design |
+| A1-15 | P2 | `check-runtime` "the volume is clean before the profile gate" flaked under TCG: the double-`repair` walk's default 6 s expect-wait expired before `repair` printed | `tests/test_runtime.sh` (case at line 886) | `make check-runtime CHECK_ALLOW_SKIP=0` on the A1 baseline | Give the case an explicit `WAIT_S` budget (test-only change) | The case itself, run in isolation and in the full re-run | Fixed: `WAIT_S` added; full re-run 193/193 exit 0; pristine probe 5/5 and accumulated-state probe `leaks 0 shared 0 lost 0` confirm no kernel leak |

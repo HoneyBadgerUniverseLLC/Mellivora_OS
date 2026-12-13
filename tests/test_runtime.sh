@@ -885,7 +885,7 @@ run_case "a profile holding the shell's directory is not deleted" \
 # orphan block nor a lost one.
 run_case "the volume is clean before the profile gate" \
     $'repair\nrepair' \
-    "REPAIR_CLEAN" "" "CPU EXCEPTION|REPAIR_ISSUES|REPAIR_TROUBLE"
+    "REPAIR_CLEAN" "" "CPU EXCEPTION|REPAIR_ISSUES|REPAIR_TROUBLE" "" "" "" 60
 run_case "a profile is used, logged off and deleted" \
     $'account del m4b3\naccount add m4b3 m4pw\nlogon m4b3 m4pw\ntouch /Users/m4b3/Documents/note.txt\nlogoff\nprofile delete m4b3\ndir /Users/m4b3\nrepair' \
     "profile: deleted m4b3|No such dir|REPAIR_CLEAN" "" "CPU EXCEPTION|was not deleted|was not removed|is in use" "" "" "" 90
