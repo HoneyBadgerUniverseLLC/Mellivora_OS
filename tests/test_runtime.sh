@@ -399,6 +399,8 @@ run_case "C user program"             "cprog"                 "C_PROG_OK"       
 # does not move, every direction reuses one slide - checked in the guest.
 run_case "2048 game rules"           "2048 --selftest"       "G2048_OK" \
     "" "CPU EXCEPTION|G2048_FAIL|  FAIL  "
+run_case "HB PILOT portable runtime" "pilot --selftest" "PILOT_OK" "" "CPU EXCEPTION|PILOT_FAIL"
+run_case "TesseraGrid native engine" "tessera --selftest" "TESSERA_OK" "" "CPU EXCEPTION"
 run_case "C runtime: printf, heap and start-up" \
     $'crtdemo' \
     "CRT: printf -42 4000000000 deadbeef BEEF str z % [   42][42   ][00042]|CRT: heap|grown past a page|CRTDEMO_OK" \
