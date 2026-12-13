@@ -11,7 +11,7 @@ not run, unsupported and passed. No fictional completion percentages.
 | HBFS v3/v4 compatibility and failure recovery | Verified (A2, QEMU TCG) | Host suites green (format-selection 3/3, journal 11/11, checksum 29/29, extents 15/15, v4-mount, v4-recovery, test_hbfs 2764/2764); guest fault/crash gates green; `check-journal-crash` 10 000 iterations exit 0 |
 | HBFS v5 design approval and format safety | Pending | |
 | v5 scalable journal and >2 GiB qualification, if included | Pending | |
-| Burrows 1.0 and core app journeys | Pending | |
+| Burrows 1.0 and core app journeys | In progress (A3) | Baseline audited: desktop/BHive gates green at 1024x768; gaps recorded (fixed resolution, clipboard journey, theme set, window lifecycle, accessibility, editor/settings journeys) |
 | First-run installation, logon, recovery | Pending | |
 | Accounts, permissions and security enforcement | Pending | |
 | Package lifecycle, USB and printing | Pending | |
@@ -185,6 +185,36 @@ strict-fsck clean; `check-sett-crash` 18 crash points none mixed;
   format/ABI and invariants.
 - **Encryption**: volume encryption stays v3 (AES-256-XTS); no v4 encryption
   claim is made.
+
+## A3 — Burrows Desktop Environment 1.0 (baseline audit)
+
+A3 targets an integrated, polished, keyboard-and-mouse workstation. This is the
+audit entry point, not the implementation; the 1.0 build is its own milestone.
+
+### Current evidence (green on the A1 baseline)
+
+- `make check-desktop`: desktop starts in 1024x768 graphics, F2 terminal, F1
+  launcher, second app launch, fault containment (crash demo does not take the
+  desktop down), Alt+Tab, workspace switch (Ctrl+Alt+1..4), Exit Desktop to text
+  mode, graphical logon with account create/refusal/duplicate-refusal/cancel,
+  per-user file association store/query/open/remove, no faults. All PASS.
+- `make check-bhive`: the directory browser enumerates the real HBFS root and
+  renders a readable window. PASS.
+- 14 launcher apps with valid manifests: `bedit`, `bterm`, `bcalc`, `bhive`,
+  `bforager`, `bpaint`, `blauncher`, `bnotify`, `bsettings`, `bsysmon`,
+  `filepick`, `bfault`, `notify_demo`, `netgraph`.
+
+### Gaps versus the A3 target
+
+| Gap | Evidence | Note |
+| --- | --- | --- |
+| Fixed 1024x768 desktop | `kernel/burrows.inc` `GUI_SCREEN_W equ 1024` / `GUI_SCREEN_H equ 768`; the VBE path can set 640x480 but the compositor layout is fixed | 640x480 and 800x600 desktop not yet tested/supported |
+| Clipboard end-to-end | `SYS_CLIPBOARD_COPY`/`SYS_CLIPBOARD_PASTE` exist (syscalls 55/56) and `notify_demo` exercises them; `test_desktop.py` has no clipboard case | No desktop clipboard journey test |
+| Theme set | Four colour themes (blue, dark, light, amber) plus `bsettings` customisation | No "Contemporary Classic" default; the Windows 2000-inspired theme needs a provenance review before recovery (owner) |
+| Window/task full lifecycle | Alt+Tab and fault containment tested; minimize/maximize/close/move and focus ordering not automated | |
+| Accessibility | Keyboard-only navigation is partial; no end-to-end keyboard-only journey test | |
+| Editor/settings journeys | `bedit` and `bsettings` launch but have no end-to-end operate-and-verify test | |
+| Shell-only and recovery independence | Headless shell works; recovery console exists (`repair`) | No combined "desktop broken → recover via console" journey test |
 
 ## Defect register
 
