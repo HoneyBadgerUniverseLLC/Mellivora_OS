@@ -462,6 +462,11 @@ inst_perform:
         call ata_select_index
         jc .ipf_denied
 
+        ; Invalidate any previous boot sector before formatting or writing
+        ; loader components. The ATA write includes completion and flush.
+        call inst_invalidate_bootsector
+        jc .ipf_boot_fail
+
         ; Format with the geometry this disk can hold.
         mov eax, [inst_capacity]
         sub eax, HBFS_DATA_START
@@ -505,11 +510,23 @@ inst_perform:
         call inst_verify
         jc .ipf_verify_fail
 
+        ; Walk the same CRC-checked archive again, but do not create anything.
+        ; The verifier reloads directories and reads payload sectors directly.
+        call blk_cache_flush
+        mov dword [dir_cache_lba], -1
+        mov byte [live_verify_only], 1
+        call live_populate
+        mov byte [live_verify_only], 0
+        jc .ipf_verify_fail
+
         ; Mark bootable, and verify the mark itself.
         call inst_write_bootsector
         jc .ipf_boot_fail
         call inst_verify_bootsector
         jc .ipf_verify_fail
+        mov esi, msg_inst_verified
+        call vga_print
+        call serial_print
 
         ; Restore the live root: the RAM volume was never touched, so a
         ; re-mount is enough to leave the shell exactly where it was.
@@ -650,7 +667,7 @@ inst_write_boot:
         call inst_find_archive
         jc .iwb_no_file
         cmp ecx, 16384
-        jb .iwb_no_file
+        jne .iwb_no_file
         mov esi, edx                    ; EDX = stage2 data pointer
         mov eax, 1
         mov ecx, 32
@@ -693,6 +710,75 @@ inst_write_boot:
         ret
 
 ;-----------------------------------------------------------------------
+; Invalidate an existing boot sector and prove the write reached the disk.
+; Only called after explicit confirmation and target/capacity checks.
+inst_invalidate_bootsector:
+        pushad
+        mov edi, inst_verify_buf
+        xor eax, eax
+        mov ecx, 128
+        cld
+        rep stosd
+        mov esi, inst_verify_buf
+        xor eax, eax
+        mov ecx, 1
+        call ata_write_sectors
+        jc .iib_fail
+        xor eax, eax
+        mov ecx, 1
+        mov edi, inst_verify_buf
+        call ata_read_sectors
+        jc .iib_fail
+        xor eax, eax
+        mov edi, inst_verify_buf
+        mov ecx, 128
+        cld
+        repe scasd
+        jne .iib_fail
+        popad
+        clc
+        ret
+.iib_fail:
+        popad
+        stc
+        ret
+
+; EAX = first LBA, ESI = expected bytes, ECX = byte count.
+; Compare exactly the source length, not padding beyond its final byte.
+inst_verify_range:
+        pushad
+        test ecx, ecx
+        jz .ivr_fail
+        mov ebx, ecx
+.ivr_next:
+        ; Read up to eight sectors at once, keeping the final comparison
+        ; bounded by the actual archive length.
+        mov edx, 4096
+        cmp ebx, edx
+        cmovb edx, ebx
+        lea ecx, [edx + 511]
+        shr ecx, 9
+        mov edi, inst_verify_buf
+        call ata_read_sectors
+        jc .ivr_fail
+        add eax, ecx
+        mov ecx, edx
+        sub ebx, ecx
+        mov edi, inst_verify_buf
+        cld
+        repe cmpsb
+        jne .ivr_fail
+        test ebx, ebx
+        jnz .ivr_next
+        popad
+        clc
+        ret
+.ivr_fail:
+        popad
+        stc
+        ret
+
+;-----------------------------------------------------------------------
 ; inst_write_bootsector - write stage1 to sector 0, the last install step
 ;   Out: CF set on failure
 ;-----------------------------------------------------------------------
@@ -703,7 +789,7 @@ inst_write_bootsector:
         call inst_find_archive
         jc .iwbs_no_file
         cmp ecx, 512
-        jb .iwbs_no_file
+        jne .iwbs_no_file
         mov [inst_verify_src], edx
         mov esi, edx
         mov eax, 0
@@ -759,41 +845,23 @@ inst_verify_bootsector:
 ;-----------------------------------------------------------------------
 inst_verify:
         pushad
-        ; Kernel round-trip against the immutable archive image: the first and
-        ; last sectors on disk must equal the same bytes of /boot/kernel.bin.
-        mov esi, [inst_kernel_src]
-        test esi, esi
-        jz .iv_fail_kernel
-        mov eax, 33
-        mov ecx, 1
-        mov edi, inst_verify_buf
-        call ata_read_sectors
+        ; Read all stage2 sectors and every kernel byte from the disk.
+        mov esi, inst_parent_boot
+        mov edi, inst_name_stage2
+        call inst_find_archive
         jc .iv_fail_kernel
-        cld
-        mov ecx, 512
-        mov esi, [inst_kernel_src]
-        mov edi, inst_verify_buf
-        repe cmpsb
+        cmp ecx, 16384
         jne .iv_fail_kernel
+        mov esi, edx
+        mov eax, 1
+        call inst_verify_range
+        jc .iv_fail_kernel
 
-        mov eax, [inst_kernel_len]
-        add eax, 511
-        shr eax, 9                      ; kernel sectors
-        add eax, 32                     ; last kernel sector LBA
-        mov ecx, 1
-        mov edi, inst_verify_buf
-        call ata_read_sectors
-        jc .iv_fail_kernel
-        mov eax, [inst_kernel_len]
-        dec eax
-        and eax, ~511                   ; sector-aligned start of the last sector
         mov esi, [inst_kernel_src]
-        add esi, eax
-        cld
-        mov ecx, 512
-        mov edi, inst_verify_buf
-        repe cmpsb
-        jne .iv_fail_kernel
+        mov ecx, [inst_kernel_len]
+        mov eax, 33
+        call inst_verify_range
+        jc .iv_fail_kernel
 
         ; The filesystem: hbfs_format already read the superblock back and
         ; checked its magic; re-reading the superblock here proves the mount
@@ -808,10 +876,6 @@ inst_verify:
         cmp dword [inst_verify_buf], HBFS4_MAGIC
         jne .iv_fail_fs
 .iv_fs_ok:
-
-        mov esi, msg_inst_verified
-        call vga_print
-        call serial_print
         popad
         clc
         ret
@@ -823,6 +887,78 @@ inst_verify:
         mov esi, msg_inst_vf_fs
         call serial_print
 .iv_fail:
+        popad
+        stc
+        ret
+
+;-----------------------------------------------------------------------
+; Verify one entry from the archive, with its parent already selected.
+; Fresh installation creates contiguous, uncompressed files. Refuse an
+; unexpected representation rather than interpreting it as contiguous data.
+inst_verify_archive_entry:
+        pushad
+        mov dword [dir_cache_lba], -1
+        call hbfs_load_root_dir
+        jc .iva_fail
+        mov esi, [live_populate.lp_name]
+        call hbfs_find_file
+        jc .iva_fail
+        cmp dword [live_populate.lp_type], 0
+        jne .iva_file
+        cmp byte [edi + HBFS_DE_TYPE], FTYPE_DIR
+        jne .iva_fail
+        mov eax, [edi + HBFS_DE_BLOCK]
+        mov ecx, [edi + HBFS_DE_BLKCNT]
+        test ecx, ecx
+        jz .iva_fail
+        cmp ecx, HBFS_ROOT_DIR_BLOCKS
+        ja .iva_fail
+        add ecx, eax
+        jc .iva_fail
+        cmp ecx, [hbfs_total_blocks]
+        ja .iva_fail
+        ; Traverse and reload the directory itself, including empty ones.
+        mov esi, [live_populate.lp_name]
+        call cmd_cd_internal
+        test eax, eax
+        jnz .iva_fail
+        mov dword [dir_cache_lba], -1
+        call hbfs_load_root_dir
+        jc .iva_fail
+        jmp .iva_ok
+.iva_file:
+        cmp byte [edi + HBFS_DE_TYPE], FTYPE_FILE
+        jne .iva_fail
+        test word [edi + HBFS_DE_FLAGS], HBFS4_DE_EXTENTS | HBFS4_DE_COMPRESSED
+        jnz .iva_fail
+        mov ecx, [live_populate.lp_size]
+        cmp ecx, [edi + HBFS_DE_SIZE]
+        jne .iva_fail
+        mov ebx, ecx
+        add ebx, HBFS_BLOCK_SIZE - 1
+        jc .iva_fail
+        shr ebx, 12
+        cmp ebx, [edi + HBFS_DE_BLKCNT]
+        ja .iva_fail
+        mov eax, [edi + HBFS_DE_BLOCK]
+        cmp eax, [hbfs_total_blocks]
+        jae .iva_fail
+        add ebx, eax
+        jc .iva_fail
+        cmp ebx, [hbfs_total_blocks]
+        ja .iva_fail
+        test ecx, ecx
+        jz .iva_ok
+        shl eax, 3
+        add eax, HBFS_DATA_START
+        mov esi, [live_populate.lp_data]
+        call inst_verify_range
+        jc .iva_fail
+.iva_ok:
+        popad
+        clc
+        ret
+.iva_fail:
         popad
         stc
         ret
@@ -1068,7 +1204,7 @@ inst_kernel_len: dd 0
 inst_targets:  dd 0, 0, 0, 0
 inst_line:     times 48 db 0
 inst_model:    times 40 db 0
-inst_verify_buf: times 512 db 0
+inst_verify_buf: times 4096 db 0
 
 inst_parent_boot: db "/boot", 0
 inst_name_stage1: db "stage1.bin", 0

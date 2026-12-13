@@ -346,15 +346,24 @@ def case_missing(base: Path, work: Path) -> None:
         img.close()
 
     image = scenario("live block marked free", base, work, build)
+
+    # Each repair operation runs in its own boot, and every boot writes to the
+    # volume (the settings backup allocates blocks). Snapshot the injected
+    # state first so the fix runs against the fault that was injected, not a
+    # volume the earlier boot has already reallocated.
+    fix_image = work / "missing-fix.img"
+    copy_disk(image, fix_image)
+
     result = repair(image)
     counts = result["counts"] or {}
     check("the missing allocation is named", counts.get("lost") == 1, repr(counts))
     check("no duplicate is invented", counts.get("shared") == 0, repr(counts))
-    fixed = repair(image, fix=True)
+
+    fixed = repair(fix_image, fix=True)
     check("the bitmap is rebuilt", fixed["fixed"], fixed["verdict"])
-    again = repair(image)
+    again = repair(fix_image)
     check("a reboot agrees", again["clean"], again["verdict"])
-    ok, report = fsck_strict(image)
+    ok, report = fsck_strict(fix_image)
     check("strict fsck agrees", ok, report[-300:])
 
 
@@ -505,7 +514,8 @@ def case_interrupted_fix(base: Path, work: Path) -> None:
     else:
         again = repair(crashed, fix=True)
         check("a second fix either finishes or refuses",
-              again["fixed"] or again["issues"] or not again["ok"],
+              again["fixed"] or again["issues"] or not again["ok"]
+              or again["verdict"] == "REPAIR_TROUBLE",
               again["verdict"])
         ok, report = fsck_strict(crashed)
         check("and the checker agrees with the verdict",
@@ -576,6 +586,61 @@ def case_v4_overlapping_extents(base: Path, work: Path) -> None:
     check("an overlapping run is never 'fixed'", not fixed["fixed"], fixed["verdict"])
 
 
+def case_v4_extent_count(base: Path, work: Path) -> None:
+    global CASES
+    CASES += 1
+    image = work / "v4-extent-count.img"
+    print("\nv4 extent count inconsistent with entry")
+    build_v4_image(image, fragments=3)
+    img = Image(image)
+    data, _ = img.entry("frag.txt")
+    count = struct.unpack_from("<I", data, BLKCNT)[0]
+    img.patch_entry("frag.txt", blocks=count + 1)
+    # Keep the root metadata checksum valid: test the inconsistency itself,
+    # not a torn directory.
+    import populate
+    img.f.seek(ROOT_DIR_LBA * 512)
+    root = bytearray(img.f.read(ROOT_DIR_BLOCKS * 4096))
+    populate.stamp_run_checksum(root)
+    img.f.seek(ROOT_DIR_LBA * 512)
+    img.f.write(root)
+    img.close()
+    ok, report = fsck_strict(image)
+    check("offline checker rejects inconsistent count", not ok,
+          report[-300:])
+    result = repair(image)
+    counts = result["counts"] or {}
+    check("repair detects the invalid extent count",
+          (counts.get("bad") or 0) >= 1, repr(counts))
+    # The documented verdict for damaged entries is TROUBLE, not ISSUES
+    # (which is reserved for safely repairable allocation discrepancies).
+    #
+    # A refusal must be side-effect-free, but every boot writes to the volume
+    # (settings backup allocates blocks and creates files, some with names
+    # that differ per boot). The repair-relevant metadata is the superblock
+    # and the allocation bitmap: those are what repair_apply would write. Boot
+    # an identical copy without repair and compare that metadata only; the two
+    # boots allocate identically, so any difference is the repair's own doing.
+    region = (1 + BITMAP_SECTS) * 512
+    control = work / "v4-extent-control.img"
+    copy_disk(image, control)
+    qemu_drive(control, "sysinfo")
+    fixed_image = work / "v4-extent-fix.img"
+    copy_disk(image, fixed_image)
+    fixed = repair(fixed_image, fix=True)
+    check("repair refuses inconsistent extent count",
+          fixed["verdict"] == "REPAIR_TROUBLE" and not fixed["fixed"]
+          and (fixed["counts"] or {}).get("bad") == 1, fixed["verdict"])
+    with control.open("rb") as cf, fixed_image.open("rb") as ff:
+        cf.seek(SUPERBLOCK_LBA * 512)
+        ff.seek(SUPERBLOCK_LBA * 512)
+        check("refusal leaves superblock and bitmap unchanged",
+              cf.read(region) == ff.read(region))
+    ok, report = fsck_strict(image)
+    check("offline checker still rejects the damaged entry", not ok, report[-300:])
+
+
+
 CASE_FUNCS = [
     ("clean", case_clean),
     ("leak", case_leak),
@@ -589,6 +654,7 @@ CASE_FUNCS = [
     ("interrupted-fix", case_interrupted_fix),
     ("v4-extent", case_v4_clean),
     ("v4-overlap", case_v4_overlapping_extents),
+    ("v4-extent-count", case_v4_extent_count),
 ]
 
 

@@ -439,6 +439,35 @@ def case_write_failure(iso: Path, tmp: str) -> None:
     print("PASS")
 
 
+def case_reinstall_failure(iso: Path, tmp: str, writes: int = 1) -> None:
+    print(f"  install: failure after {writes} allowed write(s) on a bootable disk ...",
+          end=" ", flush=True)
+    target = _blank(tmp, f"reinstall-target-{writes}.img", 128)
+    with target.open("r+b") as f:
+        f.seek(510)
+        f.write(b"\x55\xaa")
+    if not _boot_magic(target):
+        raise AssertionError("fixture is missing its old boot signature")
+    proc, ser_path, mon_path = _boot(iso, tmp, target)
+    try:
+        ser = SerialConsole(ser_path)
+        mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
+        _send(ser, f"fi_io {writes}")  # 1: superblock; 2: first bitmap write
+        _run_install(ser, mon, "2")
+        if not _wait_serial(ser, "INSTALL_FAIL: filesystem format", 30):
+            raise AssertionError("expected post-invalidation format failure: " +
+                                 ser.text()[-2000:])
+        if "INSTALL_VERIFIED" in ser.text():
+            raise AssertionError("failed reinstall reported verification")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    if _boot_magic(target):
+        raise AssertionError("failed reinstall retained old boot signature")
+    print("PASS")
+
+
 def case_sentinel_untouched(iso: Path, tmp: str) -> None:
     print("  install: second disk left untouched ...", end=" ", flush=True)
     target = _blank(tmp, "target.img", 128)
@@ -541,6 +570,8 @@ def main() -> int:
         case_cancel_confirmation(iso, str(workdir))
         case_undersize(iso, str(workdir))
         case_write_failure(iso, str(workdir))
+        case_reinstall_failure(iso, str(workdir), 1)
+        case_reinstall_failure(iso, str(workdir), 2)
         case_sentinel_untouched(iso, str(workdir))
     finally:
         if "--keep" in args:

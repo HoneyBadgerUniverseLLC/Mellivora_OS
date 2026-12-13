@@ -178,6 +178,13 @@ live_populate:
         test eax, eax
         jnz .lp_bad
 
+        cmp byte [live_verify_only], 0
+        je .lp_create
+        mov dword [.lp_reason], 8
+        call inst_verify_archive_entry
+        jc .lp_bad
+        jmp .lp_advance
+.lp_create:
         cmp dword [.lp_type], 0
         je .lp_mkdir
         mov dword [.lp_reason], 6
@@ -287,8 +294,11 @@ live_populate:
         stc
         ret
 .lp_ok:
+        cmp byte [live_verify_only], 0
+        jne .lp_verified
         mov esi, msg_live_ok
         call serial_print
+.lp_verified:
         popad
         clc
         ret
@@ -309,6 +319,7 @@ live_populate:
 .lp_data:  dd 0
 .lp_crc:   dd 0
 
+live_verify_only: db 0
 live_install_progress: db 0
 live_progress_msg: db "  Installed archive entries: ",0
 live_progress_of: db " / ",0

@@ -2727,6 +2727,9 @@ shell_dispatch_core:
         cmp al, 'y'
         jne .format_cancel
         call hbfs_format
+        jnc .format_done
+        call shell_status_fail
+.format_done:
         ret
 .format_cancel:
         call shell_status_fail
