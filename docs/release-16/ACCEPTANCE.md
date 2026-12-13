@@ -7,7 +7,7 @@ not run, unsupported and passed. No fictional completion percentages.
 | Gate | Status | Evidence |
 | --- | --- | --- |
 | Latest 15.x fixes reconciled | Verified (A1) | v15.2.0 tag `24c8181` is an ancestor of baseline `c83c26f`; nothing outstanding from the 15.x line |
-| Clean baseline, strict regressions and scorecard | Partially verified (A1) | Build/lint/parity/boot clean; `check-runtime` 193/193 after de-flake fix (A1-15); `check-twovm` and later gates not yet run in this session |
+| Clean baseline, strict regressions and scorecard | Verified (A1, QEMU TCG) | `make full`/`lint`/`check-parity`/`check-boot` clean; `check-runtime` 193/193 (after A1-15 fix); `check-twovm` 56/56; remaining strict gates 419/419 exit 0 |
 | HBFS v3/v4 compatibility and failure recovery | Pending | |
 | HBFS v5 design approval and format safety | Pending | |
 | v5 scalable journal and >2 GiB qualification, if included | Pending | |
@@ -71,6 +71,8 @@ the A1 source commit, never inferred from the 15.2.0 record.
 | `make check-boot CHECK_ALLOW_SKIP=0` | exit 0, 3.5 s; boot self-tests CPU/LOCK/PMM/FPU/AES/LZ/ARGON2/FONT all OK |
 | `make check-strict` | exit 2, 40 m 16 s; failed at `check-runtime` with exactly 1 of ~250 runtime cases — see A1-15 |
 | `make check-runtime CHECK_ALLOW_SKIP=0` (re-run) | exit 0, 193/193 runtime cases PASS — first failure confirmed a TCG timing flake (A1-15) |
+| `make check-twovm CHECK_ALLOW_SKIP=0` | exit 0, `TWO_VM_OK steps=56` |
+| remaining strict gates (loader, crypt, perf, heap, desktop, bhive, usb, streams, compress, volume, acl, snapshot, durability, disk-fault, sett-crash, repair, repair-cases, smp, fsck, hbfs checksum/extents/journal, hbpkg, multidev, live-iso, live, install, ehci-kbd) | exit 0, 419 PASS, 0 FAIL, 0 SKIP, 68 m 02 s |
 
 ### 14-job parity scorecard reconciliation
 
@@ -142,11 +144,10 @@ media mixing/playback (14).
 
 - QEMU runs under TCG on this arm64 host, so guest timing is not comparable to
   KVM or the recorded CI profiles; QEMU TCG and KVM results must stay separate.
+  The full strict gate set is green under QEMU TCG on this host; KVM and UTM
+  evidence remain separate B1 work.
 - Physical-hardware and UTM evidence cannot be produced in this session; those
   rows remain owner-authorized work (B1).
-- `make check-strict` failed once at `check-runtime` (A1-15); the re-run passed
-  193/193 after a test-only wait-budget fix. `check-twovm` and every later gate
-  have not yet run in this session — they remain the next A1 step.
 
 ## Defect register
 
