@@ -356,3 +356,21 @@ missing ISO sidecars and incomplete capacity qualification. Lifecycle
 regressions passed locally, and the repaired full image built successfully.
 Fault-injection and renewed package qualification are still required.
 No release or tag yet; previous qualification does not certify these changes.
+
+## December 13 — multi-device regression harness correction
+
+CI on 959a5f8 passed the installer ISO and live/native install jobs and
+the repair regression, but check-multidev failed six assertions. Local
+reproduction showed COM1 contained the typed commands only: ordinary shell
+results are rendered in VGA text memory by kernel/vga.inc. The test now
+waits for SHELL_READY and reads the QEMU monitor's VGA text snapshot after
+each command, requiring that command's echo and a subsequent prompt.
+Each cat result is isolated from preceding writes; the two reads use
+distinct command lines and require exact payload lines. Disk selection,
+ambiguity refusal, CPU exception and sentinel integrity checks remain.
+
+Local QEMU run on the populated candidate image: all 37 multi-device
+checks passed, exit 0 (72.32 seconds). make -n check-multidev confirmed
+the image was up to date. No kernel or filesystem behavior changed.
+Full CI on the corrected candidate and publication from the final
+qualified source remain pending.

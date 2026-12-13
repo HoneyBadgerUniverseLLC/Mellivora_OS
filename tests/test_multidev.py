@@ -38,6 +38,7 @@ BOOT_TIMEOUT = int(os.environ.get("MULTIDEV_TIMEOUT", "60"))
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from machine_profiles import qemu_args  # noqa: E402
+from qemu_drive import Monitor  # noqa: E402
 
 
 def find_qemu() -> str:
@@ -139,13 +140,15 @@ def run_case(name: str, drives, commands, slots_expect, select_expect,
     print(f"\n=== {name} ===")
     tmp = tempfile.mkdtemp(prefix="mellivora-multidev-")
     ser_path = os.path.join(tmp, "serial.sock")
+    mon_path = os.path.join(tmp, "monitor.sock")
     try:
         qemu = find_qemu()
         machine = qemu_args(audio="none")
         proc = subprocess.Popen(
             [qemu] + machine + list(drives) +
             ["-boot", "c", "-display", "none", "-no-reboot",
-             "-serial", f"unix:{ser_path},server=on,wait=on"],
+             "-serial", f"unix:{ser_path},server=on,wait=on",
+             "-monitor", f"unix:{mon_path},server=on,wait=off"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         ser = None
         try:
@@ -154,7 +157,9 @@ def run_case(name: str, drives, commands, slots_expect, select_expect,
                 check("boot reached the shell", False,
                       "MELLIVORA_BOOT_OK never appeared")
                 return None
-            time.sleep(0.3)
+            if not ser.wait_for("SHELL_READY", BOOT_TIMEOUT, proc):
+                check("shell ready", False, "SHELL_READY never appeared")
+                return None
             boot_text = ser.text()
 
             check("slot map matches topology", slots_expect in boot_text,
@@ -163,21 +168,46 @@ def run_case(name: str, drives, commands, slots_expect, select_expect,
                   f"wanted {select_expect!r} in {boot_text!r}")
 
             cat_outputs = []
-            for cmd in commands:
-                mark = len(ser.text())
-                ser.send_line(cmd)
-                time.sleep(1.2)
-                if cmd.startswith("cat "):
-                    # Only output from the read command counts, never earlier
-                    # echo commands that contain the expected payload.
-                    cat_outputs.append(ser.text()[mark:])
+            if commands:
+                monitor = Monitor(mon_path)
+                try:
+                    for cmd in commands:
+                        ser.send_line(cmd)
+                        # COM1 echoes input and emits diagnostic markers, but
+                        # normal shell output goes to VGA. Wait for this exact
+                        # command and the next prompt, then capture only the
+                        # intervening rows (never an earlier echo or read).
+                        deadline = time.monotonic() + BOOT_TIMEOUT
+                        output = None
+                        screen = ""
+                        while time.monotonic() < deadline and proc.poll() is None:
+                            screen = monitor.screen()
+                            lines = [line.strip() for line in screen.splitlines()]
+                            anchors = [i for i, line in enumerate(lines)
+                                       if line.endswith("> " + cmd)]
+                            if anchors:
+                                start = anchors[-1]
+                                for end in range(start + 1, len(lines)):
+                                    if lines[end].startswith("Lair:") and lines[end].endswith(">"):
+                                        output = "\n".join(lines[start + 1:end])
+                                        break
+                            if output is not None:
+                                break
+                            time.sleep(0.1)
+                        check(f"completed: {cmd}", output is not None, repr(screen))
+                        if output is None:
+                            break
+                        if cmd.startswith("cat "):
+                            cat_outputs.append(output)
+                finally:
+                    monitor.sock.close()
             final_text = ser.text()
             if len(cat_outputs) == 2 and len(expect_texts) == 2:
-                check("first read before append", expect_texts[0] in cat_outputs[0])
-                check("second read retains both lines", all(w in cat_outputs[1] for w in expect_texts))
+                check("first read before append", expect_texts[0] in cat_outputs[0].splitlines() and expect_texts[1] not in cat_outputs[0].splitlines())
+                check("second read retains both lines", all(w in cat_outputs[1].splitlines() for w in expect_texts))
             for want in expect_texts:
                 check(f"command output: {want!r}",
-                      any(want in out for out in cat_outputs),
+                      any(want in out.splitlines() for out in cat_outputs),
                       f"missing {want!r} from cat output")
             for index, out in enumerate(cat_outputs):
                 check(f"cat {index + 1} completed without filesystem error",
@@ -218,7 +248,7 @@ def main() -> int:
              "echo sentinel-probe-data > /mdprobe/note.txt",
              "cat /mdprobe/note.txt",
              "echo second-line >> /mdprobe/note.txt",
-             "cat /mdprobe/note.txt"],
+             "cat  /mdprobe/note.txt"],
             slots_expect="ATA_SLOTS A-A-",
             select_expect="ATA_SELECT dev=0",
             expect_texts=("sentinel-probe-data", "second-line"),
