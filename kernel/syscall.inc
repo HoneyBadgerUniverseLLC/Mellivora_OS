@@ -3231,9 +3231,12 @@ sys_exit:
 .exit_is_fg:
         ; Remember which task is leaving so gui_desktop_resume reaps only its
         ; windows. Capture before sched_exit_task clears the TCB.
+        mov dword [.exit_fg_pgid], -1
         call sched_get_current_task
         test eax, eax
         jz .exit_no_gui_pid
+        mov ecx, [eax + TCB_PGID]
+        mov [.exit_fg_pgid], ecx
         mov eax, [eax + TCB_TGID]
         mov [gui_exit_pid], eax
 .exit_no_gui_pid:
@@ -3261,11 +3264,18 @@ sys_exit:
         xor eax, eax
         call sched_apply_cr3
         mov dword [tss_struct + 4], KERNEL_STACK
-        ; The console has no foreground job again (see sys_tcsetpgrp)
+        ; Release the console group only if this task owned it. A launcher
+        ; that handed the group to the app it spawned must not clear it (see
+        ; sys_tcsetpgrp).
+        mov eax, [.exit_fg_pgid]
+        cmp dword [tty_fg_pgid], eax
+        jne .exit_keep_fg
         mov dword [tty_fg_pgid], -1
+.exit_keep_fg:
         cmp byte [gui_desktop_active], 1
         je gui_desktop_resume
         jmp shell_main
+.exit_fg_pgid: dd -1
 
 sys_putchar:
         push ebx

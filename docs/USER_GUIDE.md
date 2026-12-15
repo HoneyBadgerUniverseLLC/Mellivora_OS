@@ -682,6 +682,7 @@ taking the desktop with it.
 | `Alt+Up` / `Alt+Down` | Maximize / restore |
 | `Alt+F4` | Close the focused window |
 | `Ctrl+Alt+1` … `Ctrl+Alt+4` | Switch workspace |
+| `Ctrl+Esc` | Open or close the Start menu |
 | `F3` | Notification centre |
 | `Up` / `Down` / `Left` / `Right` | Navigate the Start menu |
 | `Ctrl+C` | Abort back to the text shell |
@@ -698,10 +699,11 @@ Mouse operations:
 - Drag any window edge or corner to resize.
 - Click a taskbar button to raise its window, or again to minimize it.
 
-Settings (Start → Settings → Control Panel, or launcher → Settings) offers four
-colour themes and switches the wallpaper between a gradient and a flat fill; both
-are saved to `burrows.cfg` and reloaded on the next boot. Press `1`-`4` for a theme
-or `5` to toggle the wallpaper, or click.
+Settings (Start → Settings → Control Panel, or launcher → Settings) offers five
+colour themes — Classic, Dark, Light, Amber and Heritage — and switches the
+wallpaper between a gradient and a flat fill; both are saved to `burrows.cfg`
+and reloaded on the next boot. Press `1`-`4` for Classic, Dark, Light or Amber,
+`5` to toggle the wallpaper, or `6` for Heritage, or click.
 
 ---
 

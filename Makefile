@@ -350,7 +350,7 @@ $(BOOT_BIN): $(BOOT_SRC)
 	$(NASM) -f bin -o $@ -l $(@:.bin=.lst) $<
 
 # Kernel include files (split for readability)
-KERNEL_INCS = $(wildcard kernel/*.inc)
+KERNEL_INCS = $(wildcard kernel/*.inc) programs/lib/burrows_palettes.inc
 
 # Assemble 32-bit kernel.
 #

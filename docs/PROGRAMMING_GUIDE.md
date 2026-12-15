@@ -1348,6 +1348,7 @@ launcher or a document window can open a second app and keep running:
 | `Alt+F4` | Ask the focused window to close (the app receives `EVT_CLOSE`) |
 | `F3` | Toggle the notification centre (history of recent notifications) |
 | `Ctrl+Alt+1`..`4` | Switch virtual workspace |
+| `Ctrl+Esc` | Open or close the Start menu |
 | `Ctrl+C` | Abort the focused app and return to the desktop |
 
 Desktop shortcuts are handled by the kernel even when no window has focus. Window
@@ -1360,7 +1361,7 @@ a maximized or tiled window returns it to where it was.
 `gui_set_theme` (and therefore the Settings applet) stores the 48-byte theme block in
 `burrows.cfg` at the filesystem root. `burrows_init` reloads it at boot, so a theme
 chosen in one session is still active after a reboot. Delete `burrows.cfg` to return to
-the built-in blue theme. The desktop wallpaper gradient is derived from the theme's
+the built-in Classic theme. The desktop wallpaper gradient is derived from the theme's
 desktop colour, so a new theme repaints the whole workspace.
 
 ### Faults are contained

@@ -730,7 +730,7 @@ kbd_handle_scancode:
         mov al, KEY_UP
         cmp byte [kb_alt], 1
         jne .store_key
-        mov al, 0x95            ; Alt+Up — maximize
+        mov al, 0x98            ; Alt+Up — maximize (distinct from Ctrl+Esc 0x95)
         jmp .store_key
 .ext_down:
         mov al, KEY_DOWN

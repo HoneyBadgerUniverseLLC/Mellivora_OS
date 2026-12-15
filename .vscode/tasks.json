@@ -2,6 +2,56 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "16: build bootable image",
+      "type": "process",
+      "command": "make",
+      "args": [
+        "full"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": [
+        "$gcc",
+        {
+          "owner": "nasm",
+          "fileLocation": [
+            "relative",
+            "${workspaceFolder}"
+          ],
+          "pattern": {
+            "regexp": "^(.+?):(\\d+): (error|warning|fatal): (.*)$",
+            "file": 1,
+            "line": 2,
+            "severity": 3,
+            "message": 4
+          }
+        }
+      ],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "16: build and boot QEMU (discard guest writes)",
+      "type": "process",
+      "command": "make",
+      "args": [
+        "run",
+        "QEMU_RESET_FLAGS=-snapshot"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "dependsOn": "16: build bootable image",
+      "problemMatcher": []
+    },
+    {
       "label": "Run Mellivora OS (QEMU)",
       "type": "shell",
       "command": "make run",
@@ -212,7 +262,10 @@
       "type": "shell",
       "command": "make check-desktop check-bhive CHECK_ALLOW_SKIP=0",
       "options": {
-        "cwd": "${workspaceFolder}"
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUNBUFFERED": "1"
+        }
       },
       "problemMatcher": [],
       "presentation": {
@@ -221,7 +274,12 @@
       },
       "runOptions": {
         "instanceLimit": 1
-      }
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "dependsOn": "16: build bootable image"
     },
     {
       "label": "16: networking and multitasking",

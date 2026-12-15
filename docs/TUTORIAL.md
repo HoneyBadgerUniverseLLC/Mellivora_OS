@@ -666,6 +666,7 @@ taskbar at the bottom, and the **Start** button.
 | `Alt+Left` / `Alt+Right` | Tile the focused window |
 | `Alt+F4` | Close the focused window |
 | `Ctrl+Alt+1..4` | Switch virtual desktop |
+| `Ctrl+Esc` | Open or close the Start menu |
 | `Up` / `Down` / `Left` / `Right` | Navigate the Start menu |
 | `ESC` | Close a menu, then leave Burrows |
 
@@ -687,12 +688,13 @@ taskbar at the bottom, and the **Start** button.
 ### Changing Themes
 
 Open **Start → Settings → Control Panel** (or run `bsysmon` and use its theme
-button) to switch between four themes:
+button) to switch between five themes:
 
-- **Win2000** — Default: teal desktop, grey chrome, navy gradient title bars
+- **Classic** — Default: light neutral surfaces with a steel-blue accent
 - **Dark** — Dark mode with green accents
 - **Light** — Light background theme
 - **Amber** — Retro CRT amber-on-brown
+- **Heritage** — The teal desktop and grey 3-D chrome from Mellivora 15.0
 
 The same dialog switches the wallpaper between the theme gradient and a flat
 fill. The choice is written to `burrows.cfg` and survives a reboot.

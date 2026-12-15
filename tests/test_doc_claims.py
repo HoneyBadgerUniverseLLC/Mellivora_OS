@@ -128,10 +128,11 @@ def main() -> int:
           any("kernel size limit" in e and "2048" in e for e in errors),
           "; ".join(errors))
 
+    libraries = checker.library_includes(ROOT)
     errors = mutate(checker, "library includes", [
-        ("CONTRIBUTING.md", "18 reusable library includes", "17 reusable library includes")])
+        ("CONTRIBUTING.md", f"{libraries} reusable library includes", f"{libraries - 1} reusable library includes")])
     check("a stale library-include count is refused",
-          any("library includes" in e and "17" in e for e in errors),
+          any("library includes" in e and str(libraries - 1) in e and str(libraries) in e for e in errors),
           "; ".join(errors))
 
     errors = mutate(checker, "syscall count", [
