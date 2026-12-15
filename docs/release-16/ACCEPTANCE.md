@@ -11,7 +11,7 @@ not run, unsupported and passed. No fictional completion percentages.
 | HBFS v3/v4 compatibility and failure recovery | Verified (A2, QEMU TCG) | Host suites green (format-selection 3/3, journal 11/11, checksum 29/29, extents 15/15, v4-mount, v4-recovery, test_hbfs 2764/2764); guest fault/crash gates green; `check-journal-crash` 10 000 iterations exit 0 |
 | HBFS v5 design approval and format safety | Pending | |
 | v5 scalable journal and >2 GiB qualification, if included | Pending | |
-| Burrows 1.0 and core app journeys | In progress (A3) | Baseline audited: desktop/BHive gates green at 1024x768; gaps recorded (fixed resolution, clipboard journey, theme set, window lifecycle, accessibility, editor/settings journeys) |
+| Burrows 1.0 and core app journeys | In progress (A3) | Baseline audited: desktop/BHive gates green at 1024x768; gaps recorded (fixed resolution, clipboard journey, theme set, window lifecycle, accessibility, editor/settings journeys). Increment `fac1949`: Classic/Heritage theme set, settings persistence, Start menu and window lifecycle automated; remaining gaps below |
 | First-run installation, logon, recovery | Pending | |
 | Accounts, permissions and security enforcement | Pending | |
 | Package lifecycle, USB and printing | Pending | |
@@ -210,11 +210,27 @@ audit entry point, not the implementation; the 1.0 build is its own milestone.
 | --- | --- | --- |
 | Fixed 1024x768 desktop | `kernel/burrows.inc` `GUI_SCREEN_W equ 1024` / `GUI_SCREEN_H equ 768`; the VBE path can set 640x480 but the compositor layout is fixed | 640x480 and 800x600 desktop not yet tested/supported |
 | Clipboard end-to-end | `SYS_CLIPBOARD_COPY`/`SYS_CLIPBOARD_PASTE` exist (syscalls 55/56) and `notify_demo` exercises them; `test_desktop.py` has no clipboard case | No desktop clipboard journey test |
-| Theme set | Four colour themes (blue, dark, light, amber) plus `bsettings` customisation | No "Contemporary Classic" default; the Windows 2000-inspired theme needs a provenance review before recovery (owner) |
-| Window/task full lifecycle | Alt+Tab and fault containment tested; minimize/maximize/close/move and focus ordering not automated | |
+| Theme set | Resolved in `fac1949`: Classic (15.2 neutral default) and Heritage (palette values from v15.0.0 `1d2dfbe`, provenance reviewed) selectable in Settings and `bsettings`; pixel-verified | Theme preview and `burrows.cfg` persistence covered by `check-desktop` |
+| Window/task full lifecycle | Start menu open/close, maximize/restore/close via keyboard and the post-close render are automated in `fac1949`; minimize/move/focus ordering remain unautomated | |
 | Accessibility | Keyboard-only navigation is partial; no end-to-end keyboard-only journey test | |
-| Editor/settings journeys | `bedit` and `bsettings` launch but have no end-to-end operate-and-verify test | |
+| Editor/settings journeys | `bsettings` now selects a preset and persists it across desktop re-entry (`fac1949`); `bedit` still has no end-to-end operate-and-verify test | |
 | Shell-only and recovery independence | Headless shell works; recovery console exists (`repair`) | No combined "desktop broken → recover via console" journey test |
+
+## A3 progress — theme set, Settings and desktop journeys (`fac1949`)
+
+Source commit `fac1949` on `development/mellivora-16`; environment and
+toolchain as recorded for A1 (Apple arm64 host, QEMU 10.0.3 x86 under TCG,
+NASM 2.16.03, GNU Make 3.81, Python 3.13.6).
+
+| Command | Result |
+| --- | --- |
+| `make full` | exit 0 |
+| `make lint` | exit 0; 101 documents, 14/14 manifests, 9/9 doc-claim checks |
+| `make check-desktop CHECK_ALLOW_SKIP=0` | exit 0; 50/50 cases PASS — Classic default and Heritage pixels, Settings selection and persistence across re-entry, Ctrl+Esc Start menu open/close, Alt+Up/Down/F4 window lifecycle, existing desktop/logon/association journeys |
+| `make check-bhive CHECK_ALLOW_SKIP=0` | exit 0; PASS, 54 root entries listed and rendered |
+| `tools/qemu_drive.py` desktop `Ctrl+Esc` → Shut Down dialog | PASS; `[burrows] shutdown dialog` after six Down keys and Enter |
+| `tools/qemu_drive.py` targeted runtime cases (`pgrp_test`, `sigterm_test`, `hello &` + `ps`, `syscall_test arg`) | all exit 0 |
+| Full `make check-runtime` and the rest of `check-strict` | Not re-run in this increment; the full strict gate result above remains the A1 baseline measurement |
 
 ## Defect register
 
@@ -246,3 +262,5 @@ P1 broken journeys and P2 polish/debt found in A1.
 | A1-13 | P2 | Durable commit marker with a failed clean-superblock write shows a dirty-journal warning until reboot (safe) | `kernel/hbfs.inc` commit path | Kill the machine after commit marker, before clean write | Re-clean on mount when the replayed log was a no-op | Disk-fault gate asserting no stale warning | Open |
 | A1-14 | P2 | `make live` refuses to overwrite a published disc | `Makefile` / `tools/live_iso.py` | `make live` beside a published manifest | None — safety rule; documented in KNOWN_ISSUES | — | By design |
 | A1-15 | P2 | `check-runtime` "the volume is clean before the profile gate" flaked under TCG: the double-`repair` walk's default 6 s expect-wait expired before `repair` printed | `tests/test_runtime.sh` (case at line 886) | `make check-runtime CHECK_ALLOW_SKIP=0` on the A1 baseline | Give the case an explicit `WAIT_S` budget (test-only change) | The case itself, run in isolation and in the full re-run | Fixed: `WAIT_S` added; full re-run 193/193 exit 0; pristine probe 5/5 and accumulated-state probe `leaks 0 shared 0 lost 0` confirm no kernel leak |
+| A3-01 | P1 | An app launched from the launcher lost keyboard input: the launcher's exit cleared the console foreground group that `gui_spawn_program` had assigned to the new app, so the app's sleep fell through to the shell's input loop | `kernel/syscall.inc`, `kernel/burrows.inc` | Open `burrows`, F1 → `bsettings`, press `2`/Enter; no theme change and no key events reach Settings | In `sys_exit`, clear `tty_fg_pgid` only when the exiting task owns that group | `check-desktop` "Heritage palette applies" and the settings journeys | Fixed: `fac1949` |
+| A3-02 | P2 | Ctrl+Esc and Alt+Up shared keyboard code `0x95`: with an app focused Ctrl+Esc maximized instead of opening the Start menu, and Alt+Up delivered no maximize shortcut | `kernel/isr.inc`, `kernel/burrows.inc` | Focus a window, press Ctrl+Esc and Alt+Up | Use `0x98` for Alt+Up and handle `0x95` as the Start menu toggle in `sys_gui` | `check-desktop` Ctrl+Esc and Alt+Up/Down/F4 cases | Fixed: `fac1949` |
