@@ -14,7 +14,6 @@ All libraries live in `programs/lib/` and are included via NASM `%include` direc
 %include "lib/mem.inc"          ; Heap allocation, pool/arena allocators
 %include "lib/data.inc"         ; Stacks, queues, bitmaps, arrays
 %include "lib/net.inc"          ; TCP/UDP sockets, DNS, ICMP ping
-%include "lib/gui.inc"          ; Burrows desktop GUI wrappers
 %include "lib/vbe.inc"          ; VBE pixel primitives (clear/rect/lines)
 %include "lib/font.inc"         ; 5x7 bitmap font (ASCII 0x20-0x7E) + circle drawing
 %include "lib/vbe_game.inc"     ; VBE_GAME_INIT/PRESENT/POLL_KEY macros

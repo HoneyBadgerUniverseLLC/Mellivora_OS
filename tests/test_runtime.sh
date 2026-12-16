@@ -1128,7 +1128,9 @@ run_case "shared mappings are coherent"   "vmtest5"               "VM5_OK"      
 run_case "stack guard + growth"          "stack_test"            "STACK_GROW_OK"      "" "CPU EXCEPTION|PAGE FAULT|STACK_FAIL"
 # The guard page must kill the offending task and nothing else: the shell has to
 # survive and run the next command.
-run_case "stack overflow contained"      "stack_overflow"        "task killed"        "hello" "CPU EXCEPTION|STACK_FAIL"
+CASE_ARGS=(--allow-fault)
+run_case "stack overflow contained"      "stack_overflow"        "task killed|Hello, World!"        "hello" "CPU EXCEPTION|STACK_FAIL|*** PAGE FAULT ***|KERNEL PANIC|double fault|triple fault"
+CASE_ARGS=()
 # Every launch unmaps the lower 48 stack pages of the image it replaces. Their
 # frames are private to that task, so dropping the mapping has to return them:
 # a fork+exec loop must not walk the free-page count down.

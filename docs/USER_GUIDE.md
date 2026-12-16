@@ -74,7 +74,7 @@ Mellivora organizes files into subdirectories:
 ├── bin/          Generated utility programs (edit, grep, sort, tcc, sed, awk, top, tar, ...)
 ├── games/         Games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
 ├── apps/          Package registration links
-├── samples/       46 source files (2 NASM, 19 C, 11 Perl, 6 BASIC, 8 batch)
+├── samples/       44 source files (19 C, 11 Perl, 6 BASIC, 8 batch)
 ├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
 └── script.bat      Example batch script
 ```

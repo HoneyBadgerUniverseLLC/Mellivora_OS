@@ -18,6 +18,7 @@ Usage: python3 tests/test_hbfs.py [mellivora.img]
 import struct
 import sys
 import os
+from pathlib import Path
 
 # ---- HBFS constants (must match kernel.asm / populate.py) ----
 SECTOR_SIZE = 512
@@ -323,6 +324,9 @@ def main():
         check(msg, free_entries + file_count == HBFS_MAX_FILES)
         print()
 
+        retired = {p.stem for p in (Path(__file__).resolve().parents[1] / "Experiment/Burrows/programs").glob("*.asm")} | {"burrows", "hello_burrows.asm", "notify.asm"}
+        check("No retired desktop names in root", not ({fi["name"].lower() for fi in files} & retired))
+
         # ---- Per-file checks (root) ----
         print(f"[Root file entries ({file_count} files)]")
         all_blocks = []  # Global block ownership list for overlap check
@@ -349,6 +353,8 @@ def main():
             subdir_data = read_at(f, lba_offset(subdir_lba), subdir_size)
             sub_files, sub_free = parse_dir_entries(subdir_data, subdir_max)
 
+            check(f"No retired desktop names in /{dirname}",
+                  not ({fi["name"].lower() for fi in sub_files} & retired))
             sub_count = len(sub_files)
             total_subdir_files += sub_count
             check(f"  /{dirname}: found {sub_count} files", sub_count >= 0)

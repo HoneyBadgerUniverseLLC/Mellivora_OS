@@ -1034,7 +1034,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-shell-scope check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap   check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
+check: full check-shell-scope check-kernel-hardening check-hbfs-v4-recovery check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap   check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
@@ -1382,3 +1382,13 @@ clean:
 .PHONY: check-shell-scope
 check-shell-scope: $(POPULATE_STAMP)
 	@python3 tools/qemu_drive.py mellivora.img segment_test --then shell_scope_test --then hello --expect SEGMENT_OK --reject SEGMENT_FAIL --expect SHELL_SCOPE_OK --expect "Hello, World!" --reject SHELL_SCOPE_FAIL
+
+# Focused kernel and filesystem qualification. The full runtime matrix remains
+# separate, as does the exhaustive disk-write fault sweep.
+.PHONY: check-kernel-hardening check-hbfs-v4-recovery
+check-kernel-hardening: $(POPULATE_STAMP)
+	@python3 tests/test_fault_markers.py
+	@python3 tests/test_kernel_hardening.py $(IMAGE)
+
+check-hbfs-v4-recovery: $(POPULATE_STAMP)
+	@python3 tests/test_hbfs_v4_recovery.py

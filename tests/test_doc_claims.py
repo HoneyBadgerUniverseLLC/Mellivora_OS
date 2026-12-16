@@ -153,7 +153,7 @@ def main() -> int:
          "`HBFS_SUPERBLOCK_LBA` | 4096")])
     check("stale filesystem geometry is refused", any("HBFS_SUPERBLOCK_LBA" in e for e in errors))
     errors = mutate(checker, "samples", [
-        ("docs/SAMPLES.md", "46 teaching examples", "37 teaching examples")])
+        ("docs/SAMPLES.md", "44 teaching examples", "37 teaching examples")])
     check("stale sample count is refused", any("sample count" in e for e in errors))
 
     print("  %d passed, %d failed" % (PASS, FAIL))

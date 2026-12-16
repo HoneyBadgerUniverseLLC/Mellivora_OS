@@ -703,7 +703,7 @@ Ideas for your own programs:
 
 - A text adventure game
 - A network chat client (use `lib/net.inc`)
-- A GUI drawing program (use `lib/gui.inc`)
+- A standalone graphics drawing program (use `lib/vbe.inc`)
 - A file encryption tool (XOR cipher)
 - A math quiz game
 - A clock that updates in real-time

@@ -1165,7 +1165,7 @@ GAME_PROGRAMS = {
     'adventure', 'blackjack', 'breakout', 'connect4', 'doomfire',
     'galaga', 'guess', 'hangman', 'kingdom', 'life',
     'lunar', 'mastermind', 'matrix', 'maze', 'mine',
-    'neurovault', 'outbreak', 'pacman', 'iago', 'rain', 'raycaster', 'rogue',
+    'neurovault', 'outbreak', 'pacman', 'iago', 'rain', 'pong2p', 'rogue',
     'simon', 'snake', 'solitaire', 'starfield', 'tetris', 'tictactoe',
     'robotown', '2048',
 }
@@ -1363,6 +1363,8 @@ def main():
             "bin", managed_names, expected_programs["bin"])
         fs.cleanup_stale_subdir_entries(
             "games", managed_names, expected_programs["games"])
+        fs.cleanup_stale_subdir_entries(
+            "samples", {"hello_burrows.asm", "notify.asm"}, set())
 
     # Sample sources: everything else in samples/ is a text file, except
     # .bat scripts, which the shell types as batch so they are easy to find.

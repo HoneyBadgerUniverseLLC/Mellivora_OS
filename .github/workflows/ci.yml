@@ -139,6 +139,9 @@ jobs:
       - name: HBFS v4 checksums, mount, writer and refusal (strict)
         run: python3 tests/test_v4_mount.py
 
+      - name: Kernel active workload and HBFS recovery (strict)
+        run: make check-kernel-hardening check-hbfs-v4-recovery CHECK_ALLOW_SKIP=0
+
       - name: HBFS repair cases (13 scenarios, strict)
         run: make check-repair-cases CHECK_ALLOW_SKIP=0
 

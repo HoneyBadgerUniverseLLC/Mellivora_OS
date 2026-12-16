@@ -8,7 +8,7 @@ Developed primarily under QEMU, with interactive testing in UTM and KVM on an x8
 
 Source history: v1.0 → v15.2.0. Latest published release: [v15.2.0](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) (December 13, 2026). Installer images and checksums are attached by the release packaging workflow after validation; consult the release page for available assets and the [qualification record](docs/release-15.2.0/QUALIFICATION.md) for test evidence and limitations.
 
-The current tree provides 210 syscalls, 133 built-in shell commands, 16 reusable `.inc` libraries and 46 source files in the sample collection.
+The current tree provides 210 syscalls, 133 built-in shell commands, 16 reusable `.inc` libraries and 44 source files in the sample collection.
 
 [Downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md) | [Technical reference](docs/TECHNICAL_REFERENCE.md) | [Known issues](docs/KNOWN_ISSUES.md)
 

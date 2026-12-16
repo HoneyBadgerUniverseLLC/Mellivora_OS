@@ -370,6 +370,12 @@ def _after_last(text: str, needle: str) -> str:
     return "".join(lines[start + 1:])
 
 
+def unexpected_fault(transcript):
+    """Recognize unhandled faults in serial or VGA diagnostics."""
+    return re.search(r"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
+                     r"KERNEL PANIC|\[fault\] task killed", transcript, re.I)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if len(args) < 2:
@@ -567,7 +573,7 @@ def main() -> int:
     # rule that forbids dying, and an --reject cannot undo this scan.
     faults = None
     if "--allow-fault" not in args:
-        faults = re.search(r"CPU EXCEPTION|double fault|triple fault", slog, re.I)
+        faults = unexpected_fault(combined)
     missing = [e for e in expects if e not in expect_haystack]
     rejected = [r for r in rejects if r in combined]
     surplus = []
@@ -616,7 +622,7 @@ def main() -> int:
                 if line.strip() and not line.startswith("QEMU"):
                     print(line)
         if faults:
-            print(f"\nFAIL: exception on COM1: {faults.group(0)}")
+            print(f"\nFAIL: unexpected guest fault: {faults.group(0)}")
         for e in missing:
             print(f"FAIL: expected text not found: {e!r}")
         for r in rejected:
