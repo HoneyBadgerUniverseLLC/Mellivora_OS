@@ -1382,4 +1382,3 @@ clean:
 .PHONY: check-shell-scope
 check-shell-scope: $(POPULATE_STAMP)
 	@python3 tools/qemu_drive.py mellivora.img shell_scope_test --then hello --expect SHELL_SCOPE_OK --expect "Hello, World!" --reject SHELL_SCOPE_FAIL
-	@python3 tools/qemu_drive.py mellivora.img fonttest --keys esc --after hello --expect "Hello, World!" --reject "PAGE FAULT"

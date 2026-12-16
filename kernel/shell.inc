@@ -101,8 +101,11 @@ shell_main:
         mov esp, KERNEL_STACK
 
         ; Restore text mode if requested by the graphics path.
+        cmp byte [vbe_active], 1
+        je .shell_restore_text
         cmp byte [vbe_restore_pending], 1
         jne .shell_console_ready
+.shell_restore_text:
         mov byte [vbe_restore_pending], 0
         call vbe_restore_text
         call vga_init
