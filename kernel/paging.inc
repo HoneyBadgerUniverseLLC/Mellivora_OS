@@ -304,6 +304,7 @@ paging_init:
 ;   [ESP+12] EFLAGS
 ;---------------------------------------
 isr_page_fault:
+        FLAT_DATA_SEGS
         ; Save the entire interrupted register set. Every exit below either
         ; resumes the faulting instruction, which needs its registers exactly
         ; as they were, or abandons the task. The helpers on these paths

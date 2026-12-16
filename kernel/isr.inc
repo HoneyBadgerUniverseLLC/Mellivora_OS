@@ -4,10 +4,12 @@
 
 ; Default handler for unregistered interrupts
 isr_default:
+        FLAT_DATA_SEGS
         iretd
 
 ; Exception handler for exceptions WITHOUT error code
 isr_exception_noerr:
+        FLAT_DATA_SEGS
         ; Stack: [EIP] [CS] [EFLAGS]
         ; Save the faulting EIP for display
         push eax
@@ -56,6 +58,7 @@ isr_exception_noerr:
 
 ; Exception handler for exceptions WITH error code
 isr_exception_err:
+        FLAT_DATA_SEGS
         ; Stack: [ErrorCode] [EIP] [CS] [EFLAGS]
         push eax
         mov eax, [esp + 8]      ; EIP is at esp+8 (errcode + push eax)
@@ -238,6 +241,7 @@ serial_exc_dump:
         ret
 
 irq_stub:
+        FLAT_DATA_SEGS
         pushad
         xor al, al              ; master-only line
         call irq_eoi
@@ -246,6 +250,7 @@ irq_stub:
 
 ; IRQ stub for the lines a slave controller used to serve (8-15)
 irq_stub_pic2:
+        FLAT_DATA_SEGS
         pushad
         mov al, 8
         call irq_eoi
@@ -256,6 +261,7 @@ irq_stub_pic2:
 ; Also handles preemptive multitasking: when a user-mode task is
 ; running, counts ticks and switches on quantum expiry.
 irq_timer:
+        FLAT_DATA_SEGS
         pushad
         inc dword [tick_count]
 
@@ -727,6 +733,7 @@ kbd_handle_scancode:
 
 ; IRQ1: Keyboard interrupt
 irq_keyboard:
+        FLAT_DATA_SEGS
         in al, KB_DATA
         call kbd_handle_scancode
         mov al, 1               ; the keyboard line

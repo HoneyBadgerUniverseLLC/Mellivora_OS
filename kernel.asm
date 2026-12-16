@@ -777,6 +777,22 @@ USER_CS             equ 0x1B    ; 0x18 | RPL 3
 USER_DS             equ 0x23    ; 0x20 | RPL 3
 TSS_SEL             equ 0x28
 
+; Flat 32-bit ABI: DS/ES/FS/GS must be valid both in ring 0 and ring 3.
+; On a real CPU IRET to ring 3 clears selectors that still reference DPL0.
+; Using the flat DPL3 descriptor is safe in ring 0: page permissions use CPL.
+; Normalize on every interrupt entry too, because user code may load null
+; data selectors or set DF. Preserve the original interrupt frame and GPRs.
+%macro FLAT_DATA_SEGS 0
+        push eax
+        mov ax, USER_DS
+        mov ds, ax
+        mov es, ax
+        mov fs, ax
+        mov gs, ax
+        pop eax
+        cld
+%endmacro
+
 ; Program exit trampoline
 PROGRAM_EXIT_ADDR   equ PROGRAM_BASE + PROGRAM_MAX_SIZE - 16
 

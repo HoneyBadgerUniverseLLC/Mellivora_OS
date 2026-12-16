@@ -453,6 +453,7 @@ sb16_stop:
 ; marks playback as done.
 ;---------------------------------------
 irq_sb16:
+        FLAT_DATA_SEGS
         pushad
 
         ; Acknowledge SB16 interrupt by reading DSP status

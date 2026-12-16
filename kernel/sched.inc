@@ -1663,6 +1663,7 @@ sched_start_ready:
 ; shell_fd_table before the incoming task's private table is loaded.
 ;---------------------------------------
 sched_switch_to_tcb:
+        FLAT_DATA_SEGS
         mov dword [edi + TCB_STATE], TASK_RUNNING
         mov [task_current], edx
 

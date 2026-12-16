@@ -8174,6 +8174,7 @@ cmd_exec_program:
         mov dword [tss_struct + 4], KERNEL_STACK
 
 .exec_legacy_iret:
+        FLAT_DATA_SEGS
         mov eax, [program_stack_top]
         mov ebx, [program_entry]
         push dword USER_DS      ; SS3
