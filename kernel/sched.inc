@@ -1178,6 +1178,7 @@ sched_publish_death:
         mov [.spd_tcb], edi
         mov [.spd_pid], esi
         mov [.spd_code], eax
+        mov byte [.spd_consumed], 0
 
         ; Leave PID and exit code for waitpid; stop anything else touching it.
         mov dword [edi + TCB_STATE], TASK_ZOMBIE
@@ -1207,6 +1208,11 @@ sched_publish_death:
         mov ebx, [edi + TCB_ESP]
         mov eax, [.spd_code]
         mov [ebx + 28], eax             ; EAX slot of the waiter's pushad frame
+        ; The blocked wait has collected this exit status. Do not hand it
+        ; to a second waiter or leave a zombie occupying a task-table slot.
+        ; Keep the TCB intact until the SIGCHLD notification below is done.
+        mov byte [.spd_consumed], 1
+        jmp .spd_wake_done
 .spd_wake_next:
         add edi, TCB_SIZE
         inc edx
@@ -1263,12 +1269,19 @@ sched_publish_death:
         mov dword [edi + TCB_STATE], TASK_FREE
         mov dword [edi + TCB_PID], 0
 .spd_done:
+        cmp byte [.spd_consumed], 0
+        je .spd_return
+        mov edi, [.spd_tcb]
+        mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
+.spd_return:
         popad
         ret
 .spd_tcb:    dd 0
 .spd_pid:    dd 0
 .spd_code:   dd 0
 .spd_parent: dd 0
+.spd_consumed: db 0
 
 ;---------------------------------------
 ; sys_waitpid - Wait for a task to exit

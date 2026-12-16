@@ -1071,7 +1071,7 @@ check-perf-update:
 # with the machine required to still answer afterwards. `make soak` with
 # SOAK_MINUTES set is the real thing - the gate form runs for a minute.
 check-smp:
-	@SOAK_MINUTES=1 SOAK_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/soak.sh
+	@SOAK_MINUTES=1 SOAK_VM_REPEATS=40 SOAK_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/soak.sh
 
 soak:
 	@SOAK_MINUTES=$${SOAK_MINUTES:-1} bash tests/soak.sh

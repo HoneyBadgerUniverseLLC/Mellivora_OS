@@ -28,6 +28,7 @@
 #   SOAK_ROUNDS=32        jobs per stress command
 #   SOAK_LOG=PATH         optional persistent serial transcript
 #   SOAK_SMP=4            processors
+#   SOAK_VM_REPEATS=0     extra vmtest3/vmtest5 pairs in the same guest
 #   SOAK_ALLOW_SKIP=1     exit 0 instead of failing when QEMU is missing
 #
 # Exits 0 when the machine survived, 1 otherwise.
@@ -81,6 +82,9 @@ import time
 
 image, sock, smp, rounds, minutes, log, qemu = sys.argv[1:8]
 rounds, minutes = int(rounds), float(minutes)
+vm_repeats = int(os.environ.get("SOAK_VM_REPEATS", "0"))
+if vm_repeats < 0:
+    sys.exit("SOAK_VM_REPEATS must be nonnegative")
 
 proc = subprocess.Popen(
     [qemu, "-m", "512", "-smp", smp,
@@ -169,8 +173,8 @@ try:
         guest_deadline = time.monotonic() + 180
         while buf.count(marker) <= before_guest:
             pump()
-            if any(bad in buf for bad in (b"FS_META_FAIL", b"VM3_FAIL",
-                                          b"VM5_FAIL", b"CRASH_LOOP_FAIL")):
+            if any(bad in buf for bad in (b"FS_META_FAIL", b"VMTEST3_FAIL",
+                                          b"VMTEST5_FAIL", b"CRASH_LOOP_FAIL")):
                 fail(f"{name} reported a failure during the soak")
             if proc.poll() is not None:
                 fail("QEMU exited during the soak")
@@ -206,6 +210,12 @@ try:
     # Even a short smoke must exercise all four workload types at least once.
     for name in guests:
         run_guest(name)
+
+    # Each pair forks four children. Forty pairs exceed MAX_TASKS (128)
+    # without restarting the guest, detecting leaked waitpid zombies.
+    for _ in range(vm_repeats):
+        run_guest("vmtest3")
+        run_guest("vmtest5")
 
     # Still alive, still answering? The command has to be one whose answer
     # reaches COM1 - a machine that is alive but not reading the console is

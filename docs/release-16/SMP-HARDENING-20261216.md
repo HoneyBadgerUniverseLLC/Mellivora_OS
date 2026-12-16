@@ -44,8 +44,9 @@ ed8084116cfb95db2887ef73779f61b4ce11c81610f0cd3357355781143639ba.
 The repaired HBFS v4 recovery gate also passed all three cycles on the Mac.
 Dell KVM verified the repaired image checksum and passed the two-vCPU
 one-minute smoke (13 stress rounds, 17 user programs, strict fsck clean).
-A separate 30-minute two-CPU soak is now running on Dell; no completion
-is claimed yet.
+The separate 30-minute two-CPU Dell soak failed at the 32nd vmtest3
+(stage B), after 126 allocator rounds (4032 jobs); strict fsck remained clean.
+See WAITPID-ENDURANCE-20261216.md for the follow-up repair.
 Full strict regression, bare-metal testing and long-duration SMP
 qualification remain outstanding. Serial-only monitoring cannot establish
 that every transient VGA-only fault was detected.
