@@ -80,7 +80,7 @@ mouse_init:
 ; updates mouse_x, mouse_y, mouse_buttons
 ;---------------------------------------
 irq_mouse:
-        FLAT_DATA_SEGS
+        IRQ_FLAT_DATA_SEGS
         pushad
 
         ; Read the byte from port 0x60

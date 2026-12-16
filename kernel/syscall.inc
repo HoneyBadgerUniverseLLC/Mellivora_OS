@@ -278,7 +278,7 @@ errno_set:
 ; Dispatches to the correct syscall handler based on EAX.
 ;---------------------------------------
 syscall_handler:
-        FLAT_DATA_SEGS
+        IRQ_FLAT_DATA_SEGS
         ; Record which ring called: [esp] = EIP, [esp+4] = CS. A ring-3 caller
         ; must keep its pointers inside the user window; the shell, which is
         ; ring-0 kernel code, passes kernel buffers and must not be rejected.

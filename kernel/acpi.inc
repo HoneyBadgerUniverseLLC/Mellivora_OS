@@ -1059,7 +1059,7 @@ acpi_pm_reset:
 ; that between the interrupt gate's cli and iretd is the wrong place for it.
 ;-----------------------------------------------------------------------
 irq_sci:
-        FLAT_DATA_SEGS
+        IRQ_FLAT_DATA_SEGS
         pushad
         cmp dword [acpi_pm1a_evt], 0
         je .isci_eoi

@@ -25,7 +25,8 @@
 #
 # Env:
 #   SOAK_MINUTES=1        how long to soak (the exit test uses 1440)
-#   SOAK_ROUNDS=0         how many load rounds per command (0 = one per minute)
+#   SOAK_ROUNDS=32        jobs per stress command
+#   SOAK_LOG=PATH         optional persistent serial transcript
 #   SOAK_SMP=4            processors
 #   SOAK_ALLOW_SKIP=1     exit 0 instead of failing when QEMU is missing
 #
@@ -36,7 +37,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${1:-${ROOT}/mellivora.img}"
 MINUTES="${SOAK_MINUTES:-1}"
-ROUNDS="${SOAK_ROUNDS:-0}"
+ROUNDS="${SOAK_ROUNDS:-32}"
 SMP="${SOAK_SMP:-4}"
 ALLOW_SKIP="${SOAK_ALLOW_SKIP:-0}"
 
@@ -52,19 +53,28 @@ if [ -z "$qemu" ]; then
 fi
 [ -f "$IMAGE" ] || fail "soak: no disk image at $IMAGE (run 'make full' first)"
 
-# A round per minute unless told otherwise: the point is continuous load, not
-# one big burst at the start.
-if [ "$ROUNDS" = "0" ]; then
-    ROUNDS=$(awk -v m="$MINUTES" 'BEGIN { r = int(m * 60); if (r < 1) r = 1; print r }')
-fi
+# Preserve legacy zero as the fixed default job count.
+[ "$ROUNDS" != "0" ] || ROUNDS=32
 
-work="$(mktemp -d)"
+# Write only to an isolated disk, so even a failed soak cannot change its
+# input image. Check the volume both before and after the stress.
+work="$(mktemp -d)" || fail "cannot create private soak directory"
 trap 'rm -rf "$work"' EXIT
+disk="$work/soak.img"
+if [ "$(uname -s)" = Darwin ]; then
+    cp -c "$IMAGE" "$disk" || cp "$IMAGE" "$disk" || fail "cannot copy disk"
+else
+    cp --reflink=auto --sparse=always "$IMAGE" "$disk" || fail "cannot copy disk"
+fi
+python3 "$ROOT/tools/fsck_hbfs.py" "$disk" --strict || fail "initial fsck"
 sock="$work/serial.sock"
-log="$work/soak.log"
+log="${SOAK_LOG:-$work/soak.log}"
+# Use an exclusive transcript, never truncate an earlier test.
+( set -C; : > "$log" ) || fail "serial transcript already exists or cannot be written"
 
-python3 -u - "$IMAGE" "$sock" "$SMP" "$ROUNDS" "$MINUTES" "$log" "$qemu" <<'PY'
+python3 -u - "$disk" "$sock" "$SMP" "$ROUNDS" "$MINUTES" "$log" "$qemu" <<'PY'
 import os
+import re
 import subprocess
 import sys
 import time
@@ -113,8 +123,13 @@ try:
                 return
             if not chunk:
                 return
+            # Keep a short overlap for diagnostics split across reads.
+            scan = buf[-128:] + chunk
             buf += chunk
             log_write(chunk.decode("utf-8", "replace"))
+            if re.search(rb"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
+                         rb"KERNEL PANIC|\[fault\] task killed", scan, re.I):
+                fail("unexpected fault in serial transcript")
 
     deadline = time.time() + 120
     while b"MELLIVORA_BOOT_OK" not in buf:
@@ -145,49 +160,52 @@ try:
     guest_markers = {"fs_meta_test": "FS_META_OK", "vmtest3": "VM3_OK",
                      "vmtest5": "VM5_OK", "fs_mkdir_test": "CRASH_LOOP_OK"}
 
-    started = time.time()
-    end = started + minutes * 60
+    def run_guest(name):
+        global guest_sent
+        marker = guest_markers[name].encode()
+        before_guest = buf.count(marker)
+        s.sendall((name + "\n").encode())
+        guest_sent += 1
+        guest_deadline = time.monotonic() + 180
+        while buf.count(marker) <= before_guest:
+            pump()
+            if any(bad in buf for bad in (b"FS_META_FAIL", b"VM3_FAIL",
+                                          b"VM5_FAIL", b"CRASH_LOOP_FAIL")):
+                fail(f"{name} reported a failure during the soak")
+            if proc.poll() is not None:
+                fail("QEMU exited during the soak")
+            if time.monotonic() > guest_deadline:
+                fail(f"{name} never finished during the soak")
+            time.sleep(0.2)
+        print(f"  guest {name}: {guest_markers[name]}", flush=True)
+
+    end = time.monotonic() + minutes * 60
     rounds_sent = 0
     guest_sent = 0
-    while time.time() < end:
+    while time.monotonic() < end:
+        before = buf.count(b"SMP_STRESS_OK")
         s.sendall(f"smpstress {rounds}\n".encode())
         rounds_sent += 1
         print(f"  round {rounds_sent}: smpstress {rounds}", flush=True)
-        # Wait for this round's verdict before sending the next one: a round
-        # that never finishes is the failure this test exists to catch, and it
-        # is caught as silence rather than as a timeout on a command.
-        before = buf.count(b"SMP_STRESS_OK") + buf.count(b"SMP_STRESS_FAIL")
-        round_deadline = time.time() + 300
+        round_deadline = time.monotonic() + 300
         while True:
             pump()
             if b"SMP_STRESS_FAIL" in buf:
                 fail("a load round reported allocation errors")
             if proc.poll() is not None:
                 fail("QEMU exited during the soak")
-            if buf.count(b"SMP_STRESS_OK") + buf.count(b"SMP_STRESS_FAIL") > before:
+            if buf.count(b"SMP_STRESS_OK") > before:
                 break
-            if time.time() > round_deadline:
+            if time.monotonic() > round_deadline:
                 fail("a load round never finished: the machine stopped answering")
             time.sleep(0.2)
+        # Alternate real VM/filesystem workloads throughout the soak, not
+        # merely after the timer expires.
+        run_guest(guests[(rounds_sent - 1) % len(guests)])
 
-    # The user-program half of the mixed load, once more with feeling, and the
-    # marker has to be the program's own verdict rather than a prompt.
+    # Even a short smoke must exercise all four workload types at least once.
     for name in guests:
-        marker = guest_markers[name].encode()
-        before_guest = buf.count(marker)
-        s.sendall((name + "\n").encode())
-        guest_sent += 1
-        guest_deadline = time.time() + 180
-        while buf.count(marker) <= before_guest:
-            pump()
-            if b"SMP_STRESS_FAIL" in buf:
-                fail(f"{name} reported a failure during the soak")
-            if proc.poll() is not None:
-                fail("QEMU exited during the soak")
-            if time.time() > guest_deadline:
-                fail(f"{name} never finished during the soak")
-            time.sleep(0.2)
-        print(f"  guest {name}: {guest_markers[name]}", flush=True)
+        run_guest(name)
 
     # Still alive, still answering? The command has to be one whose answer
     # reaches COM1 - a machine that is alive but not reading the console is
@@ -222,3 +240,7 @@ finally:
     proc.kill()
     proc.wait()
 PY
+
+status=$?
+python3 "$ROOT/tools/fsck_hbfs.py" "$disk" --strict || fail "post-soak fsck"
+exit "$status"

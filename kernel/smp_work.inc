@@ -193,7 +193,7 @@ smp_ipi_all:
 ; the loop it returns to reads the queue. Acknowledged like any APIC interrupt.
 ;-----------------------------------------------------------------------
 irq_ipi:
-        FLAT_DATA_SEGS
+        IRQ_FLAT_DATA_SEGS
         pushad
         inc dword [gs:CPU_IRQ_COUNT]
         xor al, al

@@ -793,6 +793,26 @@ TSS_SEL             equ 0x28
         cld
 %endmacro
 
+; APs boot with a private three-entry GDT and a kernel-only GS base.
+; Interrupts on those CPUs must not load the BSP's ring-3 selector (0x23):
+; that selector is outside the AP GDT, raising #GP during interrupt entry.
+; A ring-3 task cannot load the DPL0 flat data selector, so DS=0x10 is
+; sufficient to distinguish an already-normalized kernel context here.
+%macro IRQ_FLAT_DATA_SEGS 0
+        push eax
+        mov ax, ds
+        cmp ax, 0x10
+        je %%kernel_context
+        mov ax, USER_DS
+        mov ds, ax
+        mov es, ax
+        mov fs, ax
+        mov gs, ax
+%%kernel_context:
+        pop eax
+        cld
+%endmacro
+
 ; Program exit trampoline
 PROGRAM_EXIT_ADDR   equ PROGRAM_BASE + PROGRAM_MAX_SIZE - 16
 
