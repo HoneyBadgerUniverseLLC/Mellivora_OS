@@ -889,6 +889,7 @@ ata_write_sectors_raw:
 .awl_not_ram:
 
         ; Select drive and wait.
+        mov byte [.awl_phase], 1       ; select/command setup
         mov dx, bx
         add dx, ATA_OFF_DRIVE
         mov al, [edi + ATA_DEV_LBA]
@@ -940,6 +941,7 @@ ata_write_sectors_raw:
         mov ecx, [.awl_cnt]
         mov esi, [.awl_src]
 .write_loop:
+        mov byte [.awl_phase], 2       ; data transfer
         push ecx
         call ata_wait_ready_dev
         jc .werror
@@ -963,6 +965,7 @@ ata_write_sectors_raw:
         mov edi, [.awl_dev]
         mov ebx, [edi + ATA_DEV_PORT]
         mov edx, [edi + ATA_DEV_CTL]
+        mov byte [.awl_phase], 3       ; data command completion
         call ata_wait_complete
         jc .werror_complete
         mov dx, bx
@@ -972,6 +975,7 @@ ata_write_sectors_raw:
         mov edi, [.awl_dev]
         mov ebx, [edi + ATA_DEV_PORT]
         mov edx, [edi + ATA_DEV_CTL]
+        mov byte [.awl_phase], 4       ; cache flush completion
         call ata_wait_complete
         jc .werror_complete
 
@@ -982,11 +986,13 @@ ata_write_sectors_raw:
 .werror:
         pop ecx
 .werror_complete:
+        mov [.awl_status], al          ; preserve status before SRST
         popad
         stc
         ret
 
 .werror_setup:
+        mov [.awl_status], al
         popad
         stc
         ret
@@ -1000,6 +1006,8 @@ ata_write_sectors_raw:
 .awl_lba: dd 0
 .awl_cnt: dd 0
 .awl_src: dd 0
+.awl_phase: db 0
+.awl_status: db 0
 
 ;-----------------------------------------------------------------------
 ; ATA retry wrappers - up to 3 attempts with a soft reset between them.
@@ -1118,6 +1126,30 @@ ata_write_sectors:
         mov esi, [.aws_src]
         call ata_write_sectors_raw
         jnc .aws_ok
+        ; Log the failure before the retry's soft reset destroys its status.
+        ; Diagnostic only: do not change retry count or accept a failed write.
+        mov esi, .aws_retry_msg
+        call serial_print
+        movzx eax, byte [ata_write_sectors_raw.awl_phase]
+        call serial_print_dec
+        mov esi, .aws_status_msg
+        call serial_print
+        movzx eax, byte [ata_write_sectors_raw.awl_status]
+        call serial_print_dec
+        mov esi, .aws_lba_msg
+        call serial_print
+        mov eax, [.aws_lba]
+        call serial_print_dec
+        mov esi, .aws_count_msg
+        call serial_print
+        mov eax, [.aws_cnt]
+        call serial_print_dec
+        mov esi, .aws_tries_msg
+        call serial_print
+        mov eax, [.aws_tries]
+        call serial_print_dec
+        mov esi, .aws_nl
+        call serial_print
         mov edi, [.aws_dev]
         mov dx, [edi + ATA_DEV_CTL]
         mov al, 0x04
@@ -1134,6 +1166,7 @@ ata_write_sectors:
 
         mov esi, msg_ata_write_err
         call vga_print
+        call serial_print
         popad
         stc
         ret
@@ -1156,3 +1189,9 @@ ata_write_sectors:
 .aws_cnt:   dd 0
 .aws_src:   dd 0
 .aws_tries: dd 0
+.aws_retry_msg: db "ATA_WRITE_RETRY phase=", 0
+.aws_status_msg: db " status=", 0
+.aws_lba_msg: db " lba=", 0
+.aws_count_msg: db " count=", 0
+.aws_tries_msg: db " tries_left=", 0
+.aws_nl: db 10, 0

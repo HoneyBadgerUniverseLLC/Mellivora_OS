@@ -11,7 +11,9 @@ file-by-file installation, not an image copy:
   4. an undersized disk is refused before anything is written;
   5. a simulated write failure (the FI_IO fault hook) is reported and the disk
      is never marked bootable;
-  6. a second, unselected sentinel disk is left byte-for-byte unchanged.
+  6. a second, unselected sentinel disk is left byte-for-byte unchanged;
+  7. a QEMU block-device write error reaches the ATA retry path, is logged,
+     and never marks the disk bootable.
 
 Usage:
     tests/test_install.py [--iso FILE] [--keep]
@@ -55,9 +57,12 @@ def _boot_magic(path: Path) -> bool:
         return f.read(2) == b"\x55\xaa"
 
 
-def _boot(iso: Path, tmp: str, target: Path | None, sentinel: Path | None = None):
+def _boot(iso: Path, tmp: str, target: Path | None, sentinel: Path | None = None,
+          *, target_error_config: Path | None = None):
     """Boot the live CD. target sits on secondary master (slot 2), sentinel on
-    primary slave (slot 1), the CD on primary master (slot 0)."""
+    primary slave (slot 1), the CD on primary master (slot 0).
+    An optional blkdebug config injects a host-side error into the test disk.
+    """
     qemu = find_qemu()
     machine = machine_args()
     mon_path = os.path.join(tmp, "mon.sock")
@@ -71,7 +76,11 @@ def _boot(iso: Path, tmp: str, target: Path | None, sentinel: Path | None = None
     if sentinel is not None:
         argv += ["-drive", f"file={sentinel},format=raw,if=ide,index=1,cache=writethrough"]
     if target is not None:
-        argv += ["-drive", f"file={target},format=raw,if=ide,index=2,cache=writethrough"]
+        target_file = (f"blkdebug:{target_error_config}:{target}"
+                       if target_error_config is not None else str(target))
+        error_policy = ",werror=report" if target_error_config is not None else ""
+        argv += ["-drive", f"file={target_file},format=raw,if=ide,index=2,cache=writethrough"
+                          f"{error_policy}"]
     proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return proc, ser_path, mon_path
 
@@ -113,6 +122,23 @@ def _wait_serial(ser: SerialConsole, marker: str, timeout: float = 60.0) -> bool
     return False
 
 
+def _require_install_verified(ser: SerialConsole, mon: Monitor,
+                              timeout: float = 120.0) -> None:
+    """Fail promptly on a guest-reported failure, retaining diagnostic output."""
+    deadline = time.monotonic() + timeout
+    reason = "timed out waiting for INSTALL_VERIFIED"
+    while time.monotonic() < deadline:
+        output = ser.text()
+        if "INSTALL_FAIL:" in output:
+            reason = "guest reported INSTALL_FAIL before verification"
+            break
+        if "INSTALL_VERIFIED" in output:
+            return
+        time.sleep(0.1)
+    raise AssertionError(f"{reason}\nSerial tail:\n{ser.text()[-12000:]}"
+                         f"\nVGA screen:\n{mon.screen()}")
+
+
 def _blank(tmp: str, name: str, mb: int) -> Path:
     p = Path(tmp) / name
     with p.open("wb") as f:
@@ -148,8 +174,7 @@ def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify: " + ser.text()[-4000:] + "\n" + mon.screen())
+        _require_install_verified(ser, mon)
         if not _wait_serial(ser, "Installation complete", 20):
             raise AssertionError("install did not reach completion")
     finally:
@@ -232,8 +257,7 @@ def case_keyboard_install(iso: Path, tmp: str) -> None:
             raise AssertionError("keyboard selection did not reach confirmation: " + mon.screen())
         mon.send_key("right")
         mon.send_key("ret")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("keyboard installation did not verify: " + mon.screen())
+        _require_install_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -273,8 +297,7 @@ def case_persistence(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_install_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -312,8 +335,7 @@ def case_empty_cd_boot(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_install_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -439,6 +461,47 @@ def case_write_failure(iso: Path, tmp: str) -> None:
     print("PASS")
 
 
+def case_ata_write_failure(iso: Path, tmp: str) -> None:
+    """Exercise real guest ATA retries (unlike FI_IO, which bypasses them)."""
+    print("  install: ATA block-device error reported and disk refused ...",
+          end=" ", flush=True)
+    target = _blank(tmp, "ata-error-target.img", 128)
+    config = Path(tmp) / "ata-error.cfg"
+    # Fail writes to the synthetic disk's sector zero, including every retry.
+    config.write_text('[inject-error]\nevent = "write_aio"\nerrno = "5"\n'
+                      'sector = "0"\nonce = "off"\nimmediately = "on"\n')
+    proc, ser_path, mon_path = _boot(iso, tmp, target, target_error_config=config)
+    try:
+        ser = SerialConsole(ser_path)
+        mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
+        try:
+            _require_install_verified(ser, mon)
+        except AssertionError as exc:
+            if "guest reported INSTALL_FAIL" not in str(exc):
+                raise
+        else:
+            raise AssertionError("write-failed install unexpectedly verified")
+        output = ser.text()
+        retries = [line for line in output.splitlines() if "ATA_WRITE_RETRY " in line]
+        if len(retries) != 3 or any(
+            f"lba=0 count=1 tries_left={tries}" not in line
+            for line, tries in zip(retries, (3, 2, 1))
+        ):
+            raise AssertionError("expected all three ATA retries: " + output[-12000:])
+        if ("ATA: write failed after retries" not in output
+                or "INSTALL_FAIL: boot component write" not in output
+                or "INSTALL_VERIFIED" in output):
+            raise AssertionError("unexpected installer result: " + output[-12000:])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    if _boot_magic(target):
+        raise AssertionError("ATA-error install left a boot signature")
+    print("PASS")
+
+
 def case_reinstall_failure(iso: Path, tmp: str, writes: int = 1) -> None:
     print(f"  install: failure after {writes} allowed write(s) on a bootable disk ...",
           end=" ", flush=True)
@@ -482,8 +545,7 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_install_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -570,6 +632,7 @@ def main() -> int:
         case_cancel_confirmation(iso, str(workdir))
         case_undersize(iso, str(workdir))
         case_write_failure(iso, str(workdir))
+        case_ata_write_failure(iso, str(workdir))
         case_reinstall_failure(iso, str(workdir), 1)
         case_reinstall_failure(iso, str(workdir), 2)
         case_sentinel_untouched(iso, str(workdir))
