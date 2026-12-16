@@ -3154,20 +3154,15 @@ O_NONBLOCK  equ 0x800
 ; See kernel/ipc.inc for the surface table and compositor dispatch.
 ;=======================================================================
 
+; Reserved desktop ABI slots: never renumber existing calls.
+sys_gui:
 sys_surface_create:
-        jmp ipc_surface_create
-
 sys_surface_commit:
-        jmp ipc_surface_commit
-
 sys_surface_destroy:
-        jmp ipc_surface_destroy
-
 sys_surface_move:
-        jmp ipc_surface_move
-
 sys_surface_resize:
-        jmp ipc_surface_resize
+        mov eax, -1
+        iretd
 
 sys_exit:
         ; First check if this is a background task exiting
@@ -3229,17 +3224,14 @@ sys_exit:
         ; If no task is ready, sched_force_switch returns to shell_main.
 
 .exit_is_fg:
-        ; Remember which task is leaving so gui_desktop_resume reaps only its
-        ; windows. Capture before sched_exit_task clears the TCB.
+        ; Remember which task is leaving before sched_exit_task clears the TCB.
         mov dword [.exit_fg_pgid], -1
         call sched_get_current_task
         test eax, eax
-        jz .exit_no_gui_pid
+        jz .exit_no_pgid
         mov ecx, [eax + TCB_PGID]
         mov [.exit_fg_pgid], ecx
-        mov eax, [eax + TCB_TGID]
-        mov [gui_exit_pid], eax
-.exit_no_gui_pid:
+.exit_no_pgid:
         popad
         call shell_finish_redirection
         ; Save program return code (EBX) for shell inspection
@@ -3272,8 +3264,6 @@ sys_exit:
         jne .exit_keep_fg
         mov dword [tty_fg_pgid], -1
 .exit_keep_fg:
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_main
 .exit_fg_pgid: dd -1
 

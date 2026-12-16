@@ -997,7 +997,6 @@ sched_exit_task:
 
         ; Reap any windows this task owned before the TCB is recycled.
         mov eax, [edi + TCB_TGID]
-        call gui_cleanup_pid
 
         ; Release every handle the task held, and the table itself. A handle
         ; left open at exit is a leak nothing else would ever notice: the
@@ -1419,8 +1418,6 @@ sys_waitpid:
         xor eax, eax
         call sched_apply_cr3          ; back to the master directory
         mov esp, KERNEL_STACK
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_idle
 
 .swp_fail:
@@ -1841,8 +1838,6 @@ sched_force_switch:
         call sched_apply_cr3          ; back to the master directory
         mov dword [tss_struct + 4], KERNEL_STACK
         mov esp, KERNEL_STACK
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_idle
 
 ;
@@ -2209,7 +2204,6 @@ sched_signal_task:
 
         ; Destroy the target's windows/surfaces.
         mov eax, [edi + TCB_TGID]
-        call gui_cleanup_pid
 
         ; Release the memory the target owned. It never runs its own exit path,
         ; so this is the only chance: program-window frames it copied at exec
@@ -3014,7 +3008,6 @@ sched_deliver_signals:
         ; All others (SIGKILL, SIGTERM, SIGINT, SIGALRM, etc.): terminate
         ; Destroy the task's windows/surfaces before recycling the TCB.
         mov eax, [ebx + TCB_TGID]
-        call gui_cleanup_pid
         ; Free the kernel stack page if allocated. A self-delivery runs on that
         ; very page, so it must stay allocated until the caller has switched
         ; away; sched_self_leave releases it there.

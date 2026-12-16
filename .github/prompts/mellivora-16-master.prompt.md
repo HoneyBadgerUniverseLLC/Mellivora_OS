@@ -78,16 +78,12 @@ checker, corrupted-volume refusal, crash/replay matrix and cross-version
 compatibility before default consideration. If v5 is not safe, ship only
 a qualified format; never let experimental v5 hold core stability hostage.
 
-A3 — Burrows Desktop Environment 1.0. Make it an integrated, polished,
-keyboard-and-mouse workstation, not a demo. Contemporary Classic default;
-recover the Windows 2000-inspired theme from older Mellivora only after
-reviewing provenance. Keep themes optional and readable. Test 640x480,
-800x600 and 1024x768, focus, window/task lifecycle, clipboard, file
-associations, BHive, editor, terminal, settings, dialogs, accessibility.
-Ensure shell-only and recovery modes remain usable independently.
-Audit stability of every core app; isolate experimental extras.
+A3 — Shell-first. Burrows and desktop-only programs are archived in
+Experiment/Burrows; never build them into Mellivora 16. Retain HB Lair,
+command-line tools, session isolation, full-screen VBE graphics modes,
+clipboard and recovery. Test shell and standalone graphics independently.
 
-A4 — Complete system journeys. Clean install to first logon and desktop,
+A4 — Complete system journeys. Clean install to first logon and shell,
 account setup, permissions, configuration, networking, application
 install/upgrade/removal, safe USB storage, printing and remote management.
 Address the roadmap's four partial jobs: long-duration multitasking
@@ -110,7 +106,7 @@ Browser edition claims remain limited to its actual tested capabilities.
 
 B2 — Freeze and final engineering. No feature work. Run clean strict CI,
 host contracts, filesystem fault/crash recovery, installer/live lifecycle,
-multi-device sentinel tests, network/security and desktop regressions.
+multi-device sentinel tests, network/security and shell and standalone graphics regressions.
 Use genuine bounds instrumentation where implemented; never call ordinary
 clean builds sanitizers. Run the roadmap's 24-hour containment and 10,000
 crash-iteration gates or obtain an explicit documented scope decision.

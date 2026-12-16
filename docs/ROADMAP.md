@@ -33,6 +33,10 @@ today, not against a list of finished features.
 | D11 | **The 187 existing syscalls are a permanent compatibility layer** | "Monumental" must not mean "rewrite 278 programs and every test". The old calls keep their numbers and meanings forever and are re-implemented over objects (D3). |
 | D12 | **Specifications describe the target, not the tree** | A spec constrained by today's buffer size is not a contract, it is a description. Each document marks what exists as **as built** so the distance is visible and countable. |
 
+## Scope correction — December 15, 2026
+
+Mellivora 16 is shell-only by owner decision. Burrows and its desktop requirements are retired into Experiment/Burrows; standalone graphics continue. Rows 1, 2 and 6 below are explicitly re-scoped to shell workflows, not claims of desktop parity. The older milestones below document the historical plan, not commitments to restore a desktop.
+
 ## The parity scorecard
 
 The scorecard is the definition of done for the whole plan. Each row is a job a
@@ -44,12 +48,12 @@ The generated block below is the sole progress-status table. Run
 <!-- parity-scorecard:start -->
 | # | User job | Pass criteria | Status | Missing evidence |
 |---:|---|---|---|---|
-| 1 | Log on | Graphical logon, per-user profile and desktop, switch user without reboot | **Pass** | — |
-| 2 | Manage users | Accounts, groups, passwords, quotas and permissions edited from a GUI | **Pass** | — |
+| 1 | Log on | Shell logon, per-user profile and switch user without reboot | **Pass** | — |
+| 2 | Manage users | Accounts, quotas and access permissions from the shell | **Pass** | — |
 | 3 | Run services | Services start before logon, have dependencies and restart on failure | **Pass** | — |
 | 4 | Configure the machine | One hierarchical transactional store for kernel, service and user settings | **Pass** | — |
 | 5 | Install software | Install and uninstall with dependencies, registration and clean removal | **Pass** | — |
-| 6 | Use the desktop | Multi-app shell, taskbar, file manager, drag-drop, clipboard, associations | **Pass** | — |
+| 6 | Use the shell | Shell file operations, associations and standalone framebuffer graphics | **Pass** | — |
 | 7 | Multitask hard | Preemptive, protected, per-process memory; a hung app cannot take the machine down over the 24-hour containment run | **Partial** | `.github/workflows/reliability-soak.yml: SOAK_MINUTES=1440` |
 | 8 | Network | TCP/IP, DHCP, DNS, and a shared folder another machine mounts | **Pass** | — |
 | 9 | Print | Spooler with queued, cancellable jobs | **Pass** | — |
@@ -128,8 +132,8 @@ What the plan builds on, and must not regress:
 - ATA PIO and bus-master DMA, AHCI, virtio-blk, e1000 and rtl8139, AC'97 and SB16,
   PS/2 keyboard and pointer, VBE/BGA graphics, serial and PCI enumeration.
 - The Burrows compositor desktop with surface IPC, damage rectangles, clipboard,
-  file dialogs and notifications — see [burrows.inc](../kernel/burrows.inc).
-- 210 syscalls, 137 shell built-ins, 303 NASM programs and 17 C program
+  file dialogs and notifications — see [burrows.inc](../Experiment/Burrows/kernel/burrows.inc).
+- 210 syscalls, 133 shell built-ins, 285 NASM programs and 17 C program
   sources, an in-OS C compiler, `hbpkg`, and a C-built kernel module with a
   freestanding C runtime behind it.
 
@@ -655,7 +659,7 @@ for" true.
 
 - **PE/COFF loader** and shared libraries with a stable ABI: relocations, export
   and import tables, per-process module lists, load-time and run-time binding.
-  The existing flat and ELF32 loaders stay, so all 303 NASM programs keep working.
+  The existing flat and ELF32 loaders stay, so all 285 NASM programs keep working.
 - **Unicode end to end**: UTF-16 at the ABI boundary, UTF-8 internally, locale and
   time-zone data, collation, and a font stack that draws every code point the
   system decodes rather than the 5×7 VBE face. A *scalable* (outline) font is

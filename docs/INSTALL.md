@@ -385,7 +385,7 @@ The `populate.py` script creates 5 subdirectories and places the curated runtime
 /
 ├── bin/           Utility programs (hello, edit, grep, sort, tcc, ...)
 ├── games/         Games (snake, tetris, galaga, pacman, mine, ...)
-├── Burrows/       Burrows desktop applications
+├── apps/          Package registration links
 ├── samples/       C, Perl, and BASIC source files (hello.c, fib.c, hello.pl, hello.bas, ...)
 ├── docs/           5 text files (readme, license, notes, todo, poem)
 └── script.bat     Example batch script

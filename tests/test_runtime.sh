@@ -560,7 +560,7 @@ run_case "directory rights are enforced" "dirperm_test"        "DIRPERM_OK"     
 # The trailing space matters: the tool anchors its expectation after the echoed
 # command, and the prompt repeats the directory name.
 run_case "folder name enters it"      "docs "                 "Lair:/docs>"        "" "Unknown command|CPU EXCEPTION|fault"
-run_case "folder name enters it (module)" "Burrows "          "Lair:/Burrows>"     "" "Unknown command|CPU EXCEPTION|fault"
+run_case "folder name enters it (module)" "apps "             "Lair:/apps>"     "" "Unknown command|CPU EXCEPTION|fault"
 run_case "unknown name still errors"  "nosuchthing"           "Type 'help'"        "" "CPU EXCEPTION"
 # M2 starts with the machine describing itself: the RSDP is found, the
 # RSDT/XSDT walked, and the MADT read for the CPU and APIC inventory.
@@ -629,10 +629,8 @@ run_case "the chronicle refuses an unknown flag" \
 # The desktop reaches the same power paths: Ctrl+Esc, six items down to "Shut
 # Down...", Enter. The dialog is a window like any other, so opening it is
 # visible and cancelling it leaves the machine running.
-run_case "desktop opens the shutdown dialog" "burrows" "[burrows] shutdown dialog" "" "CPU EXCEPTION|PAGE FAULT" "" "" "" "" "" "" "" "ctrl-esc,down,down,down,down,down,down,ret" "[burrows] desktop up"
 # ...and Enter on its default button powers the machine off, which is asserted
 # by QEMU itself going away.
-run_case "desktop shuts the machine down" "burrows" "[burrows] shutdown dialog" "" "CPU EXCEPTION|PAGE FAULT" "" "" "" "" "" "" 25 "ctrl-esc,down,down,down,down,down,down,ret,ret" "[burrows] desktop up"
 # ...and the count is the firmware's: the same image on a 2-CPU machine must
 # report 2. The assertion is on the command's output rather than the boot line:
 # an expectation is matched after the echoed command, and the boot line is
@@ -899,24 +897,10 @@ run_case "deleting a profile that is not there is refused" \
 # runs the handler with the file path - the desktop workflow the scorecard's
 # "Use the desktop" row is blocked on. `head` is a real /bin program, so its
 # first line proves the handler was launched with the document it was given.
-run_case "desktop file operations and associations work end to end" \
+run_case "shell file operations and associations work end to end" \
     $'account del m6assoc\naccount add m6assoc m6pw\nlogon m6assoc m6pw\nassoc .txt head\nassoc .txt\nopen /docs/notes.txt' \
     "opens with head|Mellivora OS Developer Notes" \
     "" "CPU EXCEPTION|sign in before|could not be started|File not found|no handler" "" "" "" 90
-# M6: the graphical logon screen authenticates through the GUI path, not the
-# shell `logon` command. The account is made over the shell, then logonui is
-# driven by PS/2 keystrokes and the authenticated marker is asserted.
-run_case "the logon screen authenticates a user" \
-    $'account del m6ui\naccount add m6ui m6pw\nlogonui' \
-    "[logon-ui] authenticated" \
-    "" "CPU EXCEPTION|PAGE FAULT" "" "" "" 60 "" "" "" "m,6,u,i,ret,m,6,p,w,ret" "[logon-ui] ready"
-# M6: two accounts each get their own desktop. The desktop names its signed-in
-# user on COM1; ESC leaves the first desktop, then the second user logs on and
-# their desktop names them too.
-run_case "two users have separate desktops" \
-    $'account del m6a\naccount add m6a m6pw\naccount del m6b\naccount add m6b m6pw\nlogon m6a m6pw\nburrows' \
-    "[burrows] user: m6a|[burrows] user: m6b" \
-    "" "CPU EXCEPTION|PAGE FAULT" "" "" "" 90 "" "" "" "esc" "[burrows] desktop up" $'logon m6b m6pw\nburrows'
 # M6 row 5: `pkg install` accepts a local path and keeps the source file's
 # type, so a program installed into a PATH directory runs by name. A per-user
 # association is then registered, queried, opened and deleted, the package is
@@ -932,32 +916,10 @@ run_case "a package installs registers opens and uninstalls cleanly" \
     $'account del m6pkg\naccount add m6pkg m6pw\nlogon m6pkg m6pw\ncd /games\npkg remove hello\npkg install /bin/hello\nhello\nassoc .txt head\nassoc .txt\nopen /docs/notes.txt\nassoc .txt delete\npkg remove hello\ncd /\nlogoff\nprofile delete m6pkg\nrepair' \
     "Installed: hello|Hello, World! Welcome to Mellivora OS!|[assoc] per-user association saved|[assoc] association queried|[assoc] opened handler|[assoc] per-user association removed|Removed: hello|profile: deleted m6pkg|REPAIR_CLEAN" \
     "" "CPU EXCEPTION|PAGE FAULT|sign in before|could not be started|no handler|head: cannot open file|REPAIR_ISSUES" "" "" "" 90
-# M6 row 2: the Control Panel's Users & Groups applet is driven from the
-# keyboard. A demo account is deleted, re-added (Argon2 hashing included) and
-# the group list is reported - each action on COM1 so the test can assert it.
-run_case "users and groups are managed from the control panel" \
-    $'account del cptest\naccount add cptest cptest\nlogon cptest cptest\nburrows' \
-    "[cpanel] control panel open|[cpanel] users and groups applet open|[cpanel] user deleted: cptest|[cpanel] user added: cptest|[cpanel] groups: Administrators, Users|profile: deleted cptest|REPAIR_CLEAN" \
-    "" "CPU EXCEPTION|PAGE FAULT|REPAIR_ISSUES" "" "" "" 90 "" "" "" "ctrl-esc,down,down,right,ret,2,d,a,g,esc,esc,esc" "[burrows] desktop up" $'logoff\nprofile delete cptest\naccount del cptest\nrepair'
-# M6 row 2: a file property sheet edits permissions. The sheet is opened for a
-# file from the shell, its mode is changed with a key, and the change is
-# reported on COM1 before the file is removed.
-run_case "permissions are edited from a property sheet" \
-    $'touch m6props.txt\nprops m6props.txt' \
-    "[props] property sheet open|[props] mode set: m6props.txt 755" \
-    "" "CPU EXCEPTION|PAGE FAULT|permission change failed" "" "" "" 30 "" "" "" "x,esc" "[props] property sheet open" $'del m6props.txt'
-# M6 exit criterion, part 1: an application installed from a package is in
-# the start menu. `pkg install` registers the program by writing a link into
-# /Burrows, and the launcher reads those links at startup - so the entry that
-# appears with an icon row beside it is the one the install just made.
-run_case "an installed package appears in the start menu" \
-    $'cd /games\npkg remove hello\npkg install /bin/hello\nburrows' \
-    "Installed: hello|Registered: hello|[launcher] app: hello" \
-    "" "CPU EXCEPTION|PAGE FAULT|cannot read" "" "" "" 90 "" "" "" "ctrl-esc,right,down,down,down,down,down,down,down,down,ret" "[burrows] desktop up"
 # M6 exit criterion, part 2: that package is associated with a file type,
 # opened through the association, sent to a cancellable print queue, and
 # uninstalled - with the profile removed and repair proving nothing was left
-# behind, which is the whole exit statement minus the start menu (part 1).
+# behind, which is the command-line lifecycle.
 run_case "installed software is associated printed and uninstalled" \
     $'account del m6exit\naccount add m6exit m6pw\nlogon m6exit m6pw\ncd /games\npkg remove hello\npkg install /bin/hello\nassoc .txt hello\nopen /docs/notes.txt\nprint /docs/notes.txt\nprint /docs/poem.txt\nprintcancel 1\nprintflush\nassoc .txt delete\npkg remove hello\ncd /\nlogoff\nprofile delete m6exit\nrepair' \
     "Hello, World! Welcome to Mellivora OS!|print: job 1 cancelled|print: job 2 done|Unregistered: hello|profile: deleted m6exit|REPAIR_CLEAN" \

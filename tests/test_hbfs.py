@@ -463,7 +463,7 @@ def main():
                        "snake", "sysinfo", "colors"]
         for prog_name in spot_checks:
             fi = next((all_file_entries.get(f"/{directory}/{prog_name}")
-                       for directory in ("bin", "games", "Burrows")
+                       for directory in ("bin", "games", "apps")
                        if all_file_entries.get(f"/{directory}/{prog_name}") is not None), None)
             if fi is None:
                 continue

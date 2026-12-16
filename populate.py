@@ -909,7 +909,7 @@ Features:
   * Program execution (flat 32-bit & ELF binaries)
   * Ring 0/Ring 3 privilege separation with TSS
   * Full TCP/IP networking stack (RTL8139)
-  * Burrows desktop GUI (640x480x32)
+  * Standalone framebuffer graphics
   * TCC C compiler (compile & run C programs)
   * Batch file / script execution
   * Full-screen text editor (edit)
@@ -918,12 +918,12 @@ Features:
 Directory Structure:
   /bin      - Utility programs (edit, calc, sort, grep, etc.)
   /games    - Games (snake, tetris, 2048, life, etc.)
-  /Burrows  - Burrows GUI desktop applications
+  /apps     - package registration links
   /samples  - C source code samples for the TCC compiler
   /docs     - Documentation and text files
 
 Type 'help' for a list of commands.
-Type 'set PATH /bin:/games:/Burrows' to configure program search path.
+Type 'set PATH /bin:/games' to configure program search path.
 
 Serial Console (COM1):
   Mellivora includes a bidirectional serial port driver on COM1
@@ -1143,7 +1143,6 @@ echo Done.
 """,
 }
 
-# Burrows GUI applications — go into /Burrows subdirectory
 # Programs installed at the root of the volume rather than in /bin.
 # /bin is at the 224-entry limit of an HBFS subdirectory (roadmap M3
 # grows it); root holds 455 entries and is searched before PATH, so a program
@@ -1160,11 +1159,6 @@ ROOT_PROGRAM_SUFFIXES = ('_test',)
 def installs_at_root(prog_name: str) -> bool:
     return (prog_name in ROOT_PROGRAMS
             or prog_name.endswith(ROOT_PROGRAM_SUFFIXES))
-
-BURROWS_PROGRAMS = {
-    'bcalc', 'bedit', 'bforager', 'bhive', 'bnotes', 'bpaint',
-    'bplayer', 'bsettings', 'bsheet', 'bsysmon', 'bterm', 'bview',
-}
 
 # Classify programs into categories for subdirectories
 GAME_PROGRAMS = {
@@ -1226,7 +1220,7 @@ def main():
     # Create subdirectories
     fs.create_subdir("bin")
     fs.create_subdir("games")
-    fs.create_subdir("Burrows")
+    fs.create_subdir("apps")
     fs.create_subdir("samples")
     fs.create_subdir("docs")
     # Shared libraries live where the loader looks first (EXEC.md section 6:
@@ -1248,7 +1242,6 @@ def main():
     expected_programs = {
         'bin': set(),
         'games': set(),
-        'Burrows': set(),
     }
 
     # Add text files to appropriate directories
@@ -1293,9 +1286,7 @@ def main():
                 if installs_at_root(prog_name):
                     continue            # installed at the root above
                 # Determine target directory (used for skip check below)
-                if prog_name in BURROWS_PROGRAMS:
-                    target_dir = "Burrows"
-                elif prog_name in GAME_PROGRAMS:
+                if prog_name in GAME_PROGRAMS:
                     target_dir = "games"
                 else:
                     target_dir = "bin"
@@ -1340,9 +1331,7 @@ def main():
 
                 with open(fpath, 'rb') as f:
                     data = f.read()
-                if prog_name in BURROWS_PROGRAMS:
-                    added = fs.add_file(prog_name, data, directory="Burrows")
-                elif prog_name in GAME_PROGRAMS:
+                if prog_name in GAME_PROGRAMS:
                     added = fs.add_file(prog_name, data, directory="games")
                 else:
                     added = fs.add_file(prog_name, data, directory="bin")
@@ -1374,8 +1363,6 @@ def main():
             "bin", managed_names, expected_programs["bin"])
         fs.cleanup_stale_subdir_entries(
             "games", managed_names, expected_programs["games"])
-        fs.cleanup_stale_subdir_entries(
-            "Burrows", managed_names, expected_programs["Burrows"])
 
     # Sample sources: everything else in samples/ is a text file, except
     # .bat scripts, which the shell types as batch so they are easy to find.

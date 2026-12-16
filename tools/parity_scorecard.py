@@ -135,20 +135,17 @@ def describe(probe: tuple) -> str:
 # exists in the tree.
 SCORECARD: list[Row] = [
     Row(1, "Log on",
-        "Graphical logon, per-user profile and desktop, switch user without "
-        "reboot",
-        required=[("case", "the logon screen authenticates a user"),
-                  ("case", "two users have separate desktops"),
+        "Shell logon, per-user profile and switch user without reboot",
+        required=[("case", "an account logs on to its own session"),
+                  ("case", "two users share the machine"),
                   ("case", "a profile is created with its directories")],
-        evidence=[("case", "an account logs on to its own session"),
-                  ("case", "two users share the machine")]),
+        evidence=[]),
     Row(2, "Manage users",
-        "Accounts, groups, passwords, quotas and permissions edited from a "
-        "GUI",
-        required=[("case", "users and groups are managed from the control panel"),
-                  ("case", "permissions are edited from a property sheet")],
-        evidence=[("case", "access control list conformance"),
-                  ("case", "permissions deny")]),
+        "Accounts, quotas and access permissions from the shell",
+        required=[("case", "a ceiling is set by account name"),
+                  ("case", "access control list conformance"),
+                  ("case", "permissions deny")],
+        evidence=[]),
     Row(3, "Run services",
         "Services start before logon, have dependencies and restart on "
         "failure",
@@ -169,13 +166,11 @@ SCORECARD: list[Row] = [
         required=[("case", "a package installs registers opens and uninstalls cleanly")],
         evidence=[("file", "tools/hbpkg.c"), ("program", "pkg"),
                   ("program", "pkginfo")]),
-    Row(6, "Use the desktop",
-        "Multi-app shell, taskbar, file manager, drag-drop, clipboard, "
-        "associations",
-        required=[("case", "desktop file operations and associations work end to end")],
-        evidence=[("text", "kernel/burrows.inc", r"\btaskbar\b"),
-                  ("syscall", "SYS_SURFACE_CREATE"),
-                  ("file", "tests/test_desktop.py")]),
+    Row(6, "Use the shell",
+        "Shell file operations, associations and standalone framebuffer graphics",
+        required=[("case", "shell file operations and associations work end to end"),
+                  ("case", "VBE framebuffer + font")],
+        evidence=[("program", "clip"), ("program", "bdialog")]),
     Row(7, "Multitask hard",
         "Preemptive, protected, per-process memory; a hung app cannot take "
         "the machine down over the 24-hour containment run",

@@ -2555,15 +2555,13 @@ sys_clipboard_paste:
         iretd
 
 ;---------------------------------------
-; sys_notify - Post a desktop notification
+; sys_notify - reserved retired notification ABI slot
 ;   EBX = text string pointer
 ;   EDX = color (0 = default blue)
-; Returns: EAX = 0
+; Returns: EAX = -1 (unsupported)
 ;---------------------------------------
 sys_notify:
-        mov esi, ebx            ; gui_notify expects ESI=text, EDX=color
-        call gui_notify
-        xor eax, eax
+        mov eax, -1
         iretd
 
 ;---------------------------------------
@@ -2573,23 +2571,9 @@ sys_notify:
 ;          ECX = pointer to fdlg_result (filename)
 ;---------------------------------------
 sys_file_open_dlg:
-        mov esi, ebx
-        call gui_file_open_dialog
-        ; EAX already set by gui_file_open_dialog (1=ok, 0=cancel)
-        mov ecx, fdlg_result
-        iretd
-
-;---------------------------------------
-; SYS_FILE_SAVE_DLG (59): Show file save dialog
-; EBX = title string, EDX = type filter (0=all)
-; Returns: EAX = 1 if selected (0 if cancelled)
-;          ECX = pointer to fdlg_result (filename)
-;---------------------------------------
 sys_file_save_dlg:
-        mov esi, ebx
-        call gui_file_save_dialog
-        ; EAX already set by gui_file_save_dialog (1=ok, 0=cancel)
-        mov ecx, fdlg_result
+        xor eax, eax
+        xor ecx, ecx
         iretd
 
 sys_chdir:
@@ -3017,7 +3001,7 @@ sys_fwrite:
         mov [.fw_size], edx
         ; ESI = file type (0 = default to FTYPE_TEXT). A link is a type a
         ; caller may store: `pkg install` registers a program by writing one
-        ; into /Burrows, and the launcher looks for exactly that type.
+        ; into /apps using the registry link type.
         cmp esi, FTYPE_TEXT
         jb .fw_default_type
         cmp esi, FTYPE_LINK

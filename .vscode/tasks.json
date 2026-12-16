@@ -258,9 +258,9 @@
       }
     },
     {
-      "label": "16: Burrows and core desktop",
+      "label": "16: Shell and standalone graphics",
       "type": "shell",
-      "command": "make check-desktop check-bhive CHECK_ALLOW_SKIP=0",
+      "command": "make check-boot check-shell-scope CHECK_ALLOW_SKIP=0",
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {

@@ -519,29 +519,16 @@ isr_page_fault:
         test dword [pf_errcode], 0x04
         jz   .pf_show_error
 
-        cmp  byte [gui_desktop_active], 1
-        je   .pf_gui_recover
-
         call pf_report_task_fault
         mov  esp, KERNEL_STACK
         call fault_kill_current_task
         sti
         jmp  shell_main
 
-.pf_gui_recover:
-        mov  eax, [pf_eip]
-        mov  [exc_eip], eax
-        call gui_fault_recover
-
 .pf_show_error:
         pushad
 
-        ; If in GUI or VBE mode, restore text so the error is visible
-        cmp byte [gui_desktop_active], 0
-        je .pf_check_vbe
-        mov byte [gui_desktop_active], 0
-        call vbe_restore_text
-        jmp .pf_text_ok
+        ; Restore text so a graphics program fault is visible.
 .pf_check_vbe:
         cmp byte [vbe_active], 0
         je .pf_text_ok

@@ -11,7 +11,7 @@ are not yet verified complete. Preserve and reconcile the 15.x line.
 | --- | --- | --- |
 | A1 | Audit and baseline | Reproducible prioritized defects and measured 14-job scorecard |
 | A2 | Reliable HBFS | Format safety, recovery, v4 qualification, gated v5 design and implementation |
-| A3 | Burrows 1.0 | Usable consistent desktop, core apps and accessibility |
+| A3 | Shell-first scope | HB Lair, standalone graphics, no desktop |
 | A4 | Workstation completion | Install-to-logon, admin, networking, package, recovery and media journeys |
 | B1 | Hardware, SDK and guides | VM matrix, bounded physical scope, documented SDK and user workflows |
 | B2 | Engineering freeze | Strict CI, soak, crash matrix, security and performance evidence |
@@ -21,7 +21,7 @@ are not yet verified complete. Preserve and reconcile the 15.x line.
 ## Key decisions
 
 - Native x86 NASM/freestanding C architecture remains the foundation.
-- Burrows 1.0 is a major goal, with shell and recovery independence.
+- Burrows is a retired experiment. HB Lair is the primary interface; standalone graphics and recovery are retained.
 - HBFS v5 is an evidence-gated track, not an automatic default or a
   reason to ship an unsafe filesystem. Preserve existing formats.
 - Close the four partial parity jobs and incomplete end-to-end journeys;

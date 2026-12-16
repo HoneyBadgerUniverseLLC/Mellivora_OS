@@ -1,3 +1,5 @@
+<!-- Historical desktop acceptance does not qualify the shell-first refactor. Burrows retired 2026-12-15. -->
+
 # Mellivora 16 acceptance ledger
 
 Every gate starts pending. Record exact source commit, toolchain,

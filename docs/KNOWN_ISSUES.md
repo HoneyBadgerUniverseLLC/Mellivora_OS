@@ -37,10 +37,9 @@ multiple controllers, nested hubs and xHCI are not comprehensively supported.
 Installation and disk-only boot succeeded in interactive QEMU testing. Eject
 the ISO before restarting, or select option 4 on the optical boot menu.
 
-### LOW — keyboard repeat and experimental desktop
+### LOW — keyboard repeat
 
-Keyboard repeat is functional but slow in the PS/2 control. Burrows is
-experimental and is not a release acceptance gate.
+Keyboard repeat is functional but slow in the PS/2 control. The desktop experiment has been archived.
 
 ### HIGH — final CI was pending at publication
 

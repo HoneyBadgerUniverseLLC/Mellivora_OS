@@ -17,24 +17,13 @@ isr_exception_noerr:
         mov [exc_cs], eax
         pop eax
 
-        ; A user-mode fault while Burrows is up is not fatal: kill just that
-        ; application and let the desktop carry on.
-        cmp byte [gui_desktop_active], 1
-        jne .exc_noerr_body
-        test dword [exc_cs], 3
-        jz .exc_noerr_body
-        call gui_fault_recover          ; never returns
-
 .exc_noerr_body:
         pushad
         ; Make the report visible: leave VBE for text mode, whether the fault
         ; came from the desktop or from a full-screen graphics program.
-        cmp byte [gui_desktop_active], 0
-        jne .exc_noerr_restore
         cmp byte [vbe_active], 0
         je .exc_noerr_text_ok
 .exc_noerr_restore:
-        mov byte [gui_desktop_active], 0
         call vbe_restore_text
 .exc_noerr_text_ok:
         call vga_set_error
@@ -58,15 +47,9 @@ isr_exception_noerr:
         ; fault leaves state we cannot trust, so the shell restarts instead.
         test dword [exc_cs], 3
         jz .exc_noerr_fatal
-        cmp byte [gui_desktop_active], 1
-        je .exc_noerr_back_gui
         call fault_kill_current_task
         sti
         jmp shell_main
-.exc_noerr_back_gui:
-        call fault_kill_current_task
-        sti
-        jmp gui_desktop_resume
 .exc_noerr_fatal:
         sti
         jmp shell_main
@@ -83,24 +66,13 @@ isr_exception_err:
         mov [exc_cs], eax
         pop eax
 
-        ; A user-mode fault while Burrows is up is not fatal: kill just that
-        ; application and let the desktop carry on.
-        cmp byte [gui_desktop_active], 1
-        jne .exc_err_body
-        test dword [exc_cs], 3
-        jz .exc_err_body
-        call gui_fault_recover          ; never returns
-
 .exc_err_body:
         pushad
         ; Make the report visible: leave VBE for text mode, whether the fault
         ; came from the desktop or from a full-screen graphics program.
-        cmp byte [gui_desktop_active], 0
-        jne .exc_err_restore
         cmp byte [vbe_active], 0
         je .exc_err_text_ok
 .exc_err_restore:
-        mov byte [gui_desktop_active], 0
         call vbe_restore_text
 .exc_err_text_ok:
         call vga_set_error
@@ -129,15 +101,9 @@ isr_exception_err:
         ; fault leaves state we cannot trust, so the shell restarts instead.
         test dword [exc_cs], 3
         jz .exc_fatal_shell1
-        cmp byte [gui_desktop_active], 1
-        je .exc_back_desktop1
         call fault_kill_current_task
         sti
         jmp shell_main
-.exc_back_desktop1:
-        call fault_kill_current_task
-        sti
-        jmp gui_desktop_resume
 .exc_fatal_shell1:
         sti
         jmp shell_main
@@ -629,8 +595,6 @@ kbd_handle_scancode:
         call shell_redir_reset
         call vga_reset_color
         sti
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_main
 .no_ctrl:
 .store_key:

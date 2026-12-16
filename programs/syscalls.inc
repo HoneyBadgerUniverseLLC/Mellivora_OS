@@ -60,8 +60,8 @@ SYS_SERIAL_IN   equ 33          ; Read serial port: -> EAX=char or -1
 SYS_STDIN_READ  equ 34          ; Read piped stdin: EBX=buf -> EAX=bytes (-1 if none)
 SYS_YIELD       equ 35          ; Cooperative yield: switch to next ready task
 SYS_MOUSE       equ 36          ; Read mouse: -> EAX=x, EBX=y, ECX=buttons
-SYS_FRAMEBUF    equ 37          ; Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=surfbuf)
-SYS_GUI         equ 38          ; Burrows GUI: EBX=sub-function
+SYS_FRAMEBUF    equ 37          ; Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=reserved)
+SYS_GUI         equ 38 ; Reserved desktop ABI slot; returns -1
 SYS_SOCKET      equ 39          ; Create socket: EBX=type(1=TCP,2=UDP) -> EAX=fd
 SYS_CONNECT     equ 40          ; Connect: EBX=fd ECX=ip EDX=port -> EAX=0/-1
 SYS_SEND        equ 41          ; Send: EBX=fd ECX=buf EDX=len -> EAX=bytes
@@ -80,9 +80,9 @@ SYS_KILL        equ 53          ; Send signal: EBX=pid|-pgid ECX=signum -> EAX=0
 SYS_GETPID      equ 54          ; Get PID: -> EAX=pid
 SYS_CLIPBOARD_COPY  equ 55      ; Copy: EBX=buf ECX=len -> EAX=0
 SYS_CLIPBOARD_PASTE equ 56      ; Paste: EBX=buf ECX=maxlen -> EAX=len
-SYS_NOTIFY      equ 57          ; Notify: EBX=text EDX=color -> EAX=0
-SYS_FILE_OPEN_DLG equ 58        ; Open dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name
-SYS_FILE_SAVE_DLG equ 59        ; Save dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name
+SYS_NOTIFY      equ 57 ; Reserved desktop ABI slot; returns -1
+SYS_FILE_OPEN_DLG equ 58 ; Retired desktop dialog; returns cancelled (EAX=0, ECX=0)
+SYS_FILE_SAVE_DLG equ 59 ; Retired desktop dialog; returns cancelled (EAX=0, ECX=0)
 SYS_PIPE_CREATE equ 60          ; Create pipe: -> EAX=pipe_id
 SYS_PIPE_WRITE  equ 61          ; Write pipe: EBX=id ECX=buf EDX=len -> EAX=written
 SYS_PIPE_READ   equ 62          ; Read pipe: EBX=id ECX=buf EDX=max -> EAX=read
@@ -173,11 +173,11 @@ SYS_ACCESS          equ 133 ; Access:    EBX=path ECX=mode -> EAX=0/-1
 SYS_PIPE2           equ 134 ; Pipe2:     EBX=pipefd[2] ECX=flags -> EAX=0/-1
 
 ; --- v10.0 Burrows Desktop 2.0 compositor surfaces ---
-SYS_SURFACE_CREATE  equ 135 ; Create surface: EBX=w ECX=h EDX=x ESI=y -> EAX=surf_id/-1
-SYS_SURFACE_COMMIT  equ 136 ; Commit dirty:   EBX=id ECX=dx EDX=dy ESI=dw EDI=dh -> EAX=0/-1
-SYS_SURFACE_DESTROY equ 137 ; Destroy:        EBX=surf_id -> EAX=0/-1
-SYS_SURFACE_MOVE    equ 138 ; Move:           EBX=id ECX=x EDX=y -> EAX=0/-1
-SYS_SURFACE_RESIZE  equ 139 ; Resize:         EBX=id ECX=w EDX=h -> EAX=0/-1
+SYS_SURFACE_CREATE  equ 135 ; Reserved desktop ABI slot; returns -1
+SYS_SURFACE_COMMIT  equ 136 ; Reserved desktop ABI slot; returns -1
+SYS_SURFACE_DESTROY equ 137 ; Reserved desktop ABI slot; returns -1
+SYS_SURFACE_MOVE    equ 138 ; Reserved desktop ABI slot; returns -1
+SYS_SURFACE_RESIZE  equ 139 ; Reserved desktop ABI slot; returns -1
 SYS_ALARM           equ 140 ; alarm():        EBX=seconds (0=cancel) -> EAX=prev_secs
 ; --- v10.0 HBFS v3 extended attributes ---
 SYS_GETXATTR        equ 141 ; Getxattr: EBX=file ECX=key EDX=val_buf ESI=max -> EAX=len/-1

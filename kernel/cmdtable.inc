@@ -164,12 +164,8 @@ cmd_table:
         CMDENT cmd_unset_str, CAT_SCRIPT, sum_unset, det_unset
         CMDENT nm_while, CAT_SCRIPT, sum_while, det_while   ; dispatches cmd_while_str
         CMDENT cmd_beep_str, CAT_DISPLAY, sum_beep, det_beep
-        CMDENT cmd_gui_str, CAT_DISPLAY, sum_gui, det_gui
-        CMDENT cmd_logonui_str, CAT_DISPLAY, sum_logonui, det_logonui
-        CMDENT cmd_props_str, CAT_FILES, sum_props, det_props
         CMDENT cmd_gfx_str, CAT_DISPLAY, sum_gfx, det_gfx
         CMDENT cmd_mouse_str, CAT_DISPLAY, sum_mouse, det_mouse
-        CMDENT cmd_scrsaver_str, CAT_DISPLAY, sum_scrsaver, det_scrsaver
         CMDENT cmd_arp_str, CAT_NETWORK, sum_arp, det_arp
         CMDENT cmd_dhcp_str, CAT_NETWORK, sum_dhcp, det_dhcp
         CMDENT cmd_ifconfig_str, CAT_NETWORK, sum_ifconfig, det_ifconfig
@@ -192,7 +188,7 @@ catname_files: db "Files and directories", 0
 catname_text: db "Text tools", 0
 catname_process: db "Jobs and processes", 0
 catname_script: db "Scripting and environment", 0
-catname_display: db "Display and desktop", 0
+catname_display: db "Display and graphics", 0
 catname_network: db "Network", 0
 
 ; Display names for keywords whose dispatcher string ends in a space.
@@ -781,7 +777,6 @@ sum_beep: db "Beep the PC speaker", 0
 det_beep:
         db "beep", 0x0A
         db "  Sound the PC speaker briefly.", 0x0A, 0
-sum_gui: db "Enter the graphical desktop", 0
 sum_gfx: db "Report the display engine and prove it", 0
 det_gfx:
         db "gfx", 0x0A
@@ -790,20 +785,6 @@ det_gfx:
         db "  16 and 8 bpp) is drawn into a scratch page - fill, rectangle,", 0x0A
         db "  colour-keyed blit, clip, gamma and line - and the pixels are read", 0x0A
         db "  back and compared. Prints GFX_SELFTEST_OK or GFX_SELFTEST_FAIL.", 0x0A, 0
-det_gui:
-        db "burrows", 0x0A
-        db "  Start the Burrows desktop. Ctrl+C returns to the text shell.", 0x0A, 0
-sum_logonui: db "Authenticate graphically and start Burrows", 0
-det_logonui:
-        db "logonui", 0x0A
-        db "  Open the graphical user-name and password screen. Tab changes", 0x0A
-        db "  fields, Enter submits, and Escape cancels to the shell.", 0x0A
-        db "  Press F2 to create an account with a confirmed password.", 0x0A, 0
-sum_props: db "Edit a file's properties in a graphical property sheet", 0
-det_props:
-        db "props FILE", 0x0A
-        db "  Open a property sheet for FILE. x = executable (755),", 0x0A
-        db "  w = writable (644), r = read-only (444), Escape closes.", 0x0A, 0
 sum_assoc: db "Set or inspect per-user file type handlers", 0
 det_assoc:
         db "assoc [.EXT [PROGRAM|delete]]", 0x0A
@@ -818,10 +799,6 @@ sum_mouse: db "Mouse status", 0
 det_mouse:
         db "mouse", 0x0A
         db "  Show the pointer position and button state.", 0x0A, 0
-sum_scrsaver: db "Start the screensaver", 0
-det_scrsaver:
-        db "scrsaver", 0x0A
-        db "  Run the screensaver until a key is pressed.", 0x0A, 0
 sum_arp: db "ARP table", 0
 det_arp:
         db "arp", 0x0A

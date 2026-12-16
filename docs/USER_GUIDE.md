@@ -73,7 +73,7 @@ Mellivora organizes files into subdirectories:
 /
 ├── bin/          Generated utility programs (edit, grep, sort, tcc, sed, awk, top, tar, ...)
 ├── games/         Games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
-├── Burrows/       Generated GUI applications (bedit, bforager, bhive, bterm, bsheet, ...)
+├── apps/          Package registration links
 ├── samples/       46 source files (2 NASM, 19 C, 11 Perl, 6 BASIC, 8 batch)
 ├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
 └── script.bat      Example batch script
@@ -471,7 +471,7 @@ Batch scripts can use:
 ## Programs
 
 Mellivora ships with 264 assembly sources and generated user-space programs organized
-in `/bin`, `/games`, and `/Burrows`. The exact generated file list can change as apps
+in `/bin` and `/games`. The exact generated file list can change as apps
 are added; use `dir` in each directory for the current image contents.
 
 ### Games (in /games)
@@ -667,45 +667,11 @@ Lair:/> tcc myprogram.c
 
 ---
 
-## The Burrows Desktop
+## Standalone graphics
 
-`burrows` leaves the text shell for a 1024x768 graphical desktop. Every application
-runs as its own scheduler task, so a hung or faulting app is contained instead of
-taking the desktop with it.
-
-| Key | Action |
-| --- | --- |
-| `F1` | Launcher (searchable app list; also has Exit Desktop) |
-| `F2` | Terminal |
-| `Alt+Tab` | Cycle windows with a switcher overlay |
-| `Alt+Left` / `Alt+Right` | Tile the focused window left / right |
-| `Alt+Up` / `Alt+Down` | Maximize / restore |
-| `Alt+F4` | Close the focused window |
-| `Ctrl+Alt+1` … `Ctrl+Alt+4` | Switch workspace |
-| `Ctrl+Esc` | Open or close the Start menu |
-| `F3` | Notification centre |
-| `Up` / `Down` / `Left` / `Right` | Navigate the Start menu |
-| `Ctrl+C` | Abort back to the text shell |
-
-The shell follows the Windows 2000 layout. **Start → Programs** lists every GUI
-application; **Start → Documents** and **Start → Settings → Control Panel /
-Date/Time** open fly-out submenus. Clicking the tray clock opens the Date/Time
-dialog, and right-clicking the desktop offers Open, Refresh, Properties and Exit.
-
-Mouse operations:
-
-- Double-click a desktop icon to launch it.
-- Drag a title bar to move a window; double-click it to maximize or restore.
-- Drag any window edge or corner to resize.
-- Click a taskbar button to raise its window, or again to minimize it.
-
-Settings (Start → Settings → Control Panel, or launcher → Settings) offers five
-colour themes — Classic, Dark, Light, Amber and Heritage — and switches the
-wallpaper between a gradient and a flat fill; both are saved to `burrows.cfg`
-and reloaded on the next boot. Press `1`-`4` for Classic, Dark, Light or Amber,
-`5` to toggle the wallpaper, or `6` for Heritage, or click.
-
----
+Mellivora's primary interface is the command line. Run individual VBE
+graphics applications directly from the shell (for example, `plasma` or
+`periodic`). Burrows is archived in `Experiment/Burrows/` and is not built.
 
 ## Tips & Tricks
 

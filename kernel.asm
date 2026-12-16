@@ -916,7 +916,6 @@ kernel_entry:
         mov eax, 999
         call driver_init_phase
         LOGBOOT LOG_INFO, log_devices
-        call burrows_init
         call gdbstub_init
 
         ; Drain any stale bytes from the 8042 output buffer so that
@@ -1152,9 +1151,7 @@ kernel_entry:
 %include "kernel/e1000.inc"
 %include "kernel/virtio.inc"
 %include "kernel/usb.inc"
-%include "kernel/burrows.inc"
 %include "kernel/gdbstub.inc"
-%include "kernel/screensaver.inc"
 %include "kernel/shell.inc"
 %include "kernel/util.inc"
 %include "kernel/utf8.inc"

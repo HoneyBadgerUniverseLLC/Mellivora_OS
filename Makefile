@@ -155,7 +155,7 @@ POPULATE = python3 populate.py
 # Developer checks may skip unavailable emulators; release/CI gates must not.
 CHECK_ALLOW_SKIP ?= 1
 
-.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault live-gate-image check-live-artifact check-repair-cases FORCE
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot   sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault live-gate-image check-live-artifact check-repair-cases FORCE
 
 all: $(IMAGE)
 
@@ -350,7 +350,7 @@ $(BOOT_BIN): $(BOOT_SRC)
 	$(NASM) -f bin -o $@ -l $(@:.bin=.lst) $<
 
 # Kernel include files (split for readability)
-KERNEL_INCS = $(wildcard kernel/*.inc) programs/lib/burrows_palettes.inc
+KERNEL_INCS = $(wildcard kernel/*.inc)
 
 # Assemble 32-bit kernel.
 #
@@ -609,11 +609,6 @@ $(PROG_DIR)/hbx_dll.bin: $(HBX_DIR)/hbx_dll.asm $(PROG_DIR)/syscalls.inc tools/m
 # branches past them.
 $(PROG_DIR)/crypt_test.bin: $(PROG_DIR)/crypt_test.asm $(PROG_DIR)/syscalls.inc
 	$(NASM) -f bin -O0 -w-zeroing -I$(PROG_DIR)/ -o $@ -l $(@:.bin=.lst) $<
-
-programs/blauncher.bin: programs/generated_app_catalog.inc
-
-programs/generated_app_catalog.inc: docs/app-catalog.json tools/generate_launcher_catalog.py
-	@python3 tools/generate_launcher_catalog.py
 
 # Stamp written once populate.py has finished writing the current kernel and
 # programs into the image. The QEMU and fsck targets depend on it, so
@@ -970,18 +965,6 @@ check-heap: $(POPULATE_STAMP)
 			--expect HEAPBIG_OK --reject "CPU EXCEPTION" --reject HEAPBIG_FAIL; \
 	fi
 
-# Burrows desktop: boots into VBE graphics, launches apps, and checks that the
-# desktop survives Alt+Tab, workspace switches and Exit Desktop.
-check-desktop: $(POPULATE_STAMP)
-	@DESKTOP_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_desktop.py $(IMAGE)
-
-# BHive, the Burrows directory browser: enumerates the real HBFS root and
-# renders a readable window. The count is checked against the shell's own
-# independent listing, and the test boots a private copy of the image so the
-# source can be hashed before and after.
-check-bhive: $(POPULATE_STAMP)
-	@BHIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_bhive.py $(IMAGE)
-
 # Host-side HBFS validator: superblock, bitmap, directory tree, xattrs, journal.
 fsck: $(POPULATE_STAMP) tools/fsck_hbfs.py
 	@python3 tools/fsck_hbfs.py $(IMAGE)
@@ -1051,7 +1034,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
+check: full check-shell-scope check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap   check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
@@ -1155,14 +1138,6 @@ check-font:
 check-command-table:
 	@python3 tools/check_command_table.py
 
-# The shell's icons are one generated 16x16 table, so an icon is a drawing in
-# tools/gen_glyphs.py rather than hand-placed rectangles in burrows.inc.
-glyphs:
-	@python3 tools/gen_glyphs.py
-
-check-glyphs:
-	@python3 tools/gen_glyphs.py --check
-
 # The prose quotes numbers (built-ins, programs, syscalls, the kernel limit) and
 # denies features the tree does not have. Both drift silently without this.
 check-doc-claims:
@@ -1196,13 +1171,7 @@ app-catalog:
 check-app-catalog:
 	@python3 tools/generate_app_catalog.py --check
 
-launcher-catalog: docs/app-catalog.json tools/generate_launcher_catalog.py
-	@python3 tools/generate_launcher_catalog.py
-
-check-launcher-catalog:
-	@python3 tools/generate_launcher_catalog.py --check
-
-lint: validate-constants check-constants check-hbfs-checksum check-hbfs-extents validate-syscalls validate-version validate-permissions check-syscalls-json check-syscalls-md check-syscall-header check-app-catalog check-launcher-catalog validate-manifest check-docs check-font check-command-table check-glyphs check-doc-claims
+lint: validate-constants check-constants check-hbfs-checksum check-hbfs-extents validate-syscalls validate-version validate-permissions check-syscalls-json check-syscalls-md check-syscall-header check-app-catalog validate-manifest check-docs check-font check-command-table check-doc-claims
 	@bash tools/nasm_lint.sh boot.asm stage2.asm kernel.asm \
 		install/boot/stage1.asm install/boot/installer.asm
 	@echo "=== Lint checks complete ==="
@@ -1332,7 +1301,6 @@ help:
 	@echo ""
 	@echo "  Test & Info"
 	@echo "    make check        Run regression suite"
-	@echo "    make check-desktop Run the Burrows desktop QEMU test"
 	@echo "    make crash-test   Kill QEMU at random points and require fsck to pass (HBFS journal)"
 	@echo "    make check-faults Inject OOM / disk-full / frame drops and require clean errors"
 	@echo "    make check-crypt  Prove an AES-256-XTS volume round-trips and refuses a wrong key"
@@ -1350,8 +1318,6 @@ help:
 	@echo "    make check-syscalls-md Verify docs/syscalls.md is up to date"
 	@echo "    make app-catalog  Generate docs/app-catalog.json from bundled manifests"
 	@echo "    make check-app-catalog Verify docs/app-catalog.json is up to date"
-	@echo "    make launcher-catalog Generate the launcher app table from app-catalog.json"
-	@echo "    make check-launcher-catalog Verify the launcher app table is up to date"
 	@echo "    make validate-permissions Validate app permissions against platform policy"
 	@echo "    make bench        Run build-time benchmark suite"
 	@echo "    make check-perf   Guest latency and footprint (baseline, or A/B with PERF_CONTROL_IMAGE)"
@@ -1411,3 +1377,9 @@ clean:
 	# Python leaves these behind; .gitignore already covers them.
 	rm -f .populate_cache
 	rm -rf __pycache__ tests/__pycache__ tools/__pycache__
+
+# Desktop is deliberately absent; standalone graphics and shell remain.
+.PHONY: check-shell-scope
+check-shell-scope: $(POPULATE_STAMP)
+	@python3 tools/qemu_drive.py mellivora.img shell_scope_test --then hello --expect SHELL_SCOPE_OK --expect "Hello, World!" --reject SHELL_SCOPE_FAIL
+	@python3 tools/qemu_drive.py mellivora.img fonttest --keys esc --after hello --expect "Hello, World!" --reject "PAGE FAULT"

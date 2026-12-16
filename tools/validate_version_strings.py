@@ -47,8 +47,6 @@ def main() -> int:
     expect_substring(errors, "CHANGELOG.md", f"## v{OS_VERSION} - ")
     expect_substring(errors, "Containerfile", f'org.opencontainers.image.version="{OS_VERSION}"')
 
-    expect_json_value(errors, "docs/app-manifests/bedit.json", "version", OS_VERSION)
-    expect_json_value(errors, "docs/app-manifests/bforager.json", "version", OS_VERSION)
 
     if errors:
         print("[validate-version] FAIL")
