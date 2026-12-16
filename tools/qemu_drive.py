@@ -17,6 +17,7 @@ Options:
   --wait N            keep polling for --expect text for up to N seconds
                       after the command is typed (default 6)
   --timeout N         seconds to wait for the boot marker (default 60)
+  --require-shell-ready  also wait for SHELL_READY before sending commands
   --via serial|sendkey  input transport (default serial)
   --expect TEXT       require TEXT in serial+screen (repeatable)
   --reject TEXT       fail if TEXT appears in serial+screen (repeatable)
@@ -444,6 +445,8 @@ def main() -> int:
         ser = SerialConsole(ser_path)
         if not ser.wait_for("MELLIVORA_BOOT_OK", timeout, proc):
             failure = "boot marker never appeared"
+        elif "--require-shell-ready" in args and not ser.wait_for("SHELL_READY", timeout, proc):
+            failure = "shell ready marker never appeared"
         else:
             time.sleep(0.3)
             mon_ctl = Monitor(mon_path)
