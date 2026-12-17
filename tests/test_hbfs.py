@@ -18,6 +18,7 @@ Usage: python3 tests/test_hbfs.py [mellivora.img]
 import struct
 import sys
 import os
+import subprocess
 from pathlib import Path
 
 # ---- HBFS constants (must match kernel.asm / populate.py) ----
@@ -25,6 +26,7 @@ SECTOR_SIZE = 512
 BLOCK_SIZE = 4096
 SECTORS_PER_BLOCK = BLOCK_SIZE // SECTOR_SIZE  # 8
 HBFS_MAGIC = 0x48424653  # 'HBFS'
+HBFS4_MAGIC = 0x34424653  # 'HBF4'
 HBFS_SUPERBLOCK_LBA = 8481
 HBFS_BITMAP_START = HBFS_SUPERBLOCK_LBA + 1
 HBFS_ROOT_DIR_BLOCKS = 32
@@ -280,8 +282,17 @@ def main():
         data_start = struct.unpack_from("<I", sb, 24)[0]
         block_size = struct.unpack_from("<I", sb, 28)[0]
 
-        check("Magic = 'HBFS'", magic == HBFS_MAGIC)
-        check("Version is supported (1-3)", 1 <= version <= 3)
+        check("Supported HBFS magic/version pair (v1-v4)",
+              (magic == HBFS_MAGIC and 1 <= version <= 3) or
+              (magic == HBFS4_MAGIC and version == 4))
+        if magic == HBFS4_MAGIC and version == 4:
+            # The format-aware checker additionally covers v4 metadata CRCs.
+            checker = Path(__file__).resolve().parents[1] / "tools" / "fsck_hbfs.py"
+            result = subprocess.run([sys.executable, str(checker), img_path, "--strict"],
+                                    capture_output=True, text=True)
+            check("HBFS v4 strict consistency and metadata checksums", result.returncode == 0)
+            if result.returncode:
+                print(result.stdout, result.stderr)
         check(f"Total blocks = {TOTAL_BLOCKS}", total_blocks == TOTAL_BLOCKS)
         check(f"Free blocks <= total ({free_blocks} <= {total_blocks})",
               free_blocks <= total_blocks)

@@ -181,9 +181,11 @@ strict-fsck clean; `check-sett-crash` 18 crash points none mixed;
 
 ### Deliberately not done in A2 yet
 
-- **v4 default**: the kernel formatter still writes v3; v4 remains optional.
-  Defaulting v4 is a release decision (prompt 06) that needs the full v3/v4
-  matrices plus owner approval of a format default change.
+- **v4 default**: owner approved development of the v4 default on December 17.
+  The guest formatter already uses v4 for unencrypted volumes; the new host
+  builder defaults fresh volumes to v4 on the dedicated development branch.
+  Existing v3 volumes and encrypted v3 remain supported. Release approval is
+  still separate.
 - **v5**: design-only. [HBFS-V5-DESIGN-HANDOFF.md](../engineering-prompts/HBFS-V5-DESIGN-HANDOFF.md)
   exists; no v5 code or format change is made without owner review of the
   format/ABI and invariants.
