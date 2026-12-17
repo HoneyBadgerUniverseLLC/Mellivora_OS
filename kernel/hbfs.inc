@@ -4533,9 +4533,9 @@ sys_chmod_v3:
         ; Update mode field in the loaded directory entry buffer
         mov [edi + HBFS_DE_MODE], cx
 
-        ; Mark version as v3 if not already (so we persist the permission data)
+        ; Only upgrade older formats; v4 retains the v3 permission fields.
         cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je .schmod_flush
+        jae .schmod_flush
         mov dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         ; Enable permission feature flag
         or  dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_PERMS
@@ -4592,9 +4592,9 @@ sys_chown_v3:
         mov [edi + HBFS_DE_UID], cx
         mov [edi + HBFS_DE_GID], dx
 
-        ; Upgrade to v3 if needed
+        ; Only upgrade older formats; never replace a v4 version word.
         cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je .schown_flush
+        jae .schown_flush
         mov dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         or  dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_PERMS
         push eax

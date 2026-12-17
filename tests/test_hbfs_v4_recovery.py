@@ -48,6 +48,33 @@ def main():
         print("=== Fresh v4 baseline ===", flush=True)
         if not fsck():
             return 1
+        # These metadata syscalls must not rewrite the v4 version to v3.
+        # Guest success alone is insufficient: the on-disk version, checksums
+        # and a later mount must agree. The ACL fixture exercises chown/xattrs.
+        def still_v4():
+            with image.open("rb") as stream:
+                stream.seek(populate.HBFS_SUPERBLOCK_LBA * 512)
+                header = struct.unpack("<II", stream.read(8))
+            if header != (populate.HBFS4_MAGIC, 4):
+                print(f"FAIL: changed HBFS magic/version: {header}", flush=True)
+                return False
+            return fsck()
+
+        print("=== v4 metadata writes ===", flush=True)
+        if not guest("fs_meta_test", "--expect", "FS_META_OK",
+                     "--reject", "FS_META_FAIL") or not still_v4():
+            return 1
+        if not guest("acl_test", "--expect", "ACL_OK",
+                     "--reject", "ACL_FAIL") or not still_v4():
+            return 1
+        print("=== v4 reboot and read-back ===", flush=True)
+        if not guest("cd metadir", "--then", "type inner.txt",
+                     "--expect", "RECREATED-PAYLOAD") or not still_v4():
+            return 1
+        print("PASS: HBFS v4 metadata writes preserve the format and data", flush=True)
+        if "--metadata-only" in sys.argv:
+            return 0
+
         print("=== Boot-only control ===", flush=True)
         if not guest("dhcp", "--expect", "DHCP configured") or not fsck():
             return 1

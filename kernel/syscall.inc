@@ -743,8 +743,8 @@ sys_getxattr:
 ;        EDX = value_ptr (null-terminated, ≤ 63 chars)
 ;   Out: EAX = 0 on success, -1 on failure
 ;
-; Upgrades the filesystem to HBFS v3 and sets HBFS_FEAT_XATTR if
-; not already set.  Flushes the updated superblock and directory entry.
+; Upgrades formats older than HBFS v3 and enables their xattr flag.
+; Current v3/v4 volumes retain their version. Flushes the directory entry.
 ;-----------------------------------------------------------------------
 sys_setxattr:
         pushad
@@ -769,9 +769,9 @@ sys_setxattr:
         js .ssxa_fail
         mov [.ssxa_entry_idx], eax  ; save for flush
 
-        ; Upgrade filesystem to v3 if not already (enabling xattr storage)
+        ; Upgrade older formats only; v4 already supports xattrs.
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je   .ssxa_call
+        jae  .ssxa_call
         mov  dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         or   dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_XATTR
         push eax
