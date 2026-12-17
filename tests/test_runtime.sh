@@ -470,6 +470,9 @@ run_case "thread slots: blocked join reaps exit" \
 run_case "thread slots: detached clone recycles" \
     "thread_reap_test d" "THREAD_REAP_DETACH_OK" \
     "" "CPU EXCEPTION|THREAD_REAP_FAIL|PAGE FAULT" "" "" "" 90
+run_case "waitpid: invalid self and stale PIDs return errors" \
+    "waitpid_invalid_test" "WAITPID_INVALID_OK" \
+    "" "CPU EXCEPTION|WAITPID_INVALID_FAIL|PAGE FAULT" "" "" "" 30
 # The ELF side of the tree: the same runtime and the same link address as every
 # flat program, but left as an ELF32 executable. The loader reads the program
 # headers and copies each PT_LOAD segment to the address in its own header, so

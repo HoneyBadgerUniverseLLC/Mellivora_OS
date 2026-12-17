@@ -1306,6 +1306,9 @@ sys_waitpid:
         pushad
         cmp ebx, 0
         jl .swp_any             ; -1 = wait for any
+        je .swp_fail            ; PID 0 is the scheduler, never a user task
+        cmp ebx, MAX_TASKS
+        jae .swp_fail
         jmp .swp_check_pid
 .swp_any:
         cmp ebx, -1
@@ -1329,7 +1332,11 @@ sys_waitpid:
         ; A detached thread is not joinable, alive or dead: nothing was kept for
         ; a joiner, and waiting for it would block on a status nobody is owed.
         test dword [edi + TCB_TFLAGS], TFLAG_DETACHED
-        jnz .swp_fail
+        jz .swp_joinable
+        cmp ebx, -1
+        je .swp_next            ; detached entries don't satisfy wait-any
+        jmp .swp_fail
+.swp_joinable:
         cmp dword [edi + TCB_STATE], TASK_ZOMBIE
         je .swp_reap
         jmp .swp_next
@@ -1342,6 +1349,7 @@ sys_waitpid:
         ; Collect exit code and free TCB slot
         mov eax, [edi + TCB_EXIT_CODE]
         mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
         mov [esp + 28], eax
         popad
         iretd
@@ -1365,6 +1373,42 @@ sys_waitpid:
 
         mov edi, eax            ; EDI = our TCB
 
+        ; Do not park a task on a PID that cannot publish a death: free,
+        ; stale, self and detached targets are errors, not indefinite waits.
+        ; Preserve the existing ABI (specific PID, or any joinable task).
+        cmp ebx, -1
+        je .swp_live_any
+        mov ecx, ebx
+        imul ecx, TCB_SIZE
+        add ecx, task_table
+        cmp ecx, edi
+        je .swp_fail
+        cmp [ecx + TCB_PID], ebx
+        jne .swp_fail
+        cmp dword [ecx + TCB_STATE], TASK_FREE
+        je .swp_fail
+        test dword [ecx + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .swp_fail
+        jmp .swp_block
+.swp_live_any:
+        mov ecx, task_table + TCB_SIZE
+        mov edx, 1
+.swp_live_scan:
+        cmp edx, MAX_TASKS
+        jae .swp_fail
+        cmp ecx, edi
+        je .swp_live_next
+        cmp dword [ecx + TCB_STATE], TASK_FREE
+        je .swp_live_next
+        test dword [ecx + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .swp_live_next
+        jmp .swp_block
+.swp_live_next:
+        add ecx, TCB_SIZE
+        inc edx
+        jmp .swp_live_scan
+
+.swp_block:
         ; Set TCB_WAIT_PID so sched_exit_task will wake us
         mov [edi + TCB_WAIT_PID], ebx
 

@@ -326,8 +326,8 @@ its `return` lands on the thread exit. `make check-runtime` runs `threadtest`
 (four threads sharing the heap, the globals and the pid, each with its own stack,
 plus 64 create/join cycles that would exhaust the mapping records if they leaked)
 and `thread_reap_test` exercises 160 blocked joins and 160 detached thread
-creations in separate runs, exceeding the 128 task slots and `make check-loader` runs `hbx_thread`, which is the
-TLS half: two threads of one image, each checking across eight switches that the
+creations in separate runs, exceeding the 128 task slots.
+`make check-loader` runs `hbx_thread`, which is the TLS half: two threads of one image, each checking across eight switches that the
 base slot names its own block and that the block still holds its own value.
 
 **What a program can ask of a thread.** `SYS_THREAD_DETACH` (206) makes a thread
