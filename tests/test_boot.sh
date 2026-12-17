@@ -33,7 +33,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${1:-${BOOT_IMAGE:-$ROOT/mellivora.img}}"
 TIMEOUT="${BOOT_TIMEOUT:-60}"
 MARKER="MELLIVORA_BOOT_OK"
-FAULT_RE='CPU EXCEPTION|double fault|triple fault'
+FAULT_RE='CPU EXCEPTION|PAGE FAULT|double fault|triple fault|OBJ_INIT_FAILED'
 
 . "$ROOT/tools/machine_profile.sh"
 
@@ -55,6 +55,10 @@ REQUIRED_RES=(
     'LZ_SELFTEST_OK'
     'ARGON2_SELFTEST_OK'
     'FONT_SELFTEST_OK'
+    # A fault after the self-tests can jump directly into the shell. Prove
+    # that normal boot also reached the session and service initialization.
+    'session: 0 exists for services'
+    'scm: boot and system services started'
 )
 
 LOG_DIR="$ROOT/.build"
@@ -178,15 +182,19 @@ if [ "$saw_marker" != "1" ]; then
 fi
 
 echo "  PASS  boot reached the HB Lair prompt ($MARKER)"
-echo "  PASS  no CPU exception reported on COM1"
+if grep -qEi -- "$FAULT_RE" "$LOG"; then
+    dump_log
+    fail "boot test: fault or initialization failure in COM1 log (/$FAULT_RE/)"
+fi
+echo "  PASS  no CPU exception or initialization failure reported on COM1"
 
 boot_log="$(cat "$LOG" 2>/dev/null)"
 for pattern in "${REQUIRED_RES[@]}"; do
     if printf '%s' "$boot_log" | grep -Eq -- "$pattern"; then
-        echo "  PASS  boot self-test reported: /$pattern/"
+        echo "  PASS  boot checkpoint reported: /$pattern/"
     else
         dump_log
-        fail "boot test: a boot self-test never reported success (/$pattern/)"
+        fail "boot test: a boot checkpoint was missing (/$pattern/)"
     fi
 done
 exit 0

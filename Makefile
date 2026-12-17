@@ -367,13 +367,15 @@ KERNEL_MAX_BYTES = 4194304
 #   2. link the C module at that address (see the rule above);
 #   3. assemble again with -DCMOD_ADDR, which pads to the slot, incbins the
 #      blob, and refuses to assemble if the address has gone stale.
+# Page-align the slot to satisfy the linker input sections (including the
+# aligned C header). The linker separately checks its actual start address.
 $(C_OBJ_DIR)/kernel-probe.bin: $(KERNEL_SRC) $(KERNEL_INCS)
 	@mkdir -p $(dir $@)
 	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late $(KERNEL_DEFINES) -DCMOD_ABSENT -o $@ $(KERNEL_SRC)
 
-$(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin
+$(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin Makefile
 	@SIZE=$$(wc -c < $<); \
-	ADDR=$$(( (0x00100000 + SIZE + 15) & ~15 )); \
+	ADDR=$$(( (0x00100000 + SIZE + 4095) & ~4095 )); \
 	printf '0x%08X\n' $$ADDR > $@; \
 	echo "  [c] C module slot at $$(cat $@)"
 
