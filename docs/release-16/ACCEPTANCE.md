@@ -2,6 +2,8 @@
 
 # Mellivora 16 acceptance ledger
 
+**Current candidate (December 17):** see [practical qualification](CODE-RED-20261217.md). The Intel MacBook Pro supersedes the decommissioned Dell. Historical gates below describe their own source and host. Physical PC testing is not claimed and no longer blocks development; maintain practical targeted checks.
+
 Every gate starts pending. Record exact source commit, toolchain,
 environment, commands, results, and evidence. Distinguish failed,
 not run, unsupported and passed. No fictional completion percentages.

@@ -1,7 +1,7 @@
 # Mellivora/OS 16 — Magnum Opus
 
 Open [Mellivora-16.code-workspace](../../Mellivora-16.code-workspace) on
-`refactor/mellivora-16-shell`. The current target is 32-bit x86. The version
+`development/mellivora-16`. The current target is 32-bit x86. The version
 label stays at 15.2.0 while 16 is in development.
 
 ## Build, boot and test
@@ -23,3 +23,10 @@ Burrows was retired by owner decision on December 15, 2026. The source
 is preserved in [Experiment/Burrows](../../Experiment/Burrows/README.md).
 Qualify HB Lair, sessions, filesystem, command-line programs and standalone
 graphics. The old desktop acceptance results are historical only.
+
+## Current lab
+
+The Mac Studio is the development host; the Intel MacBook Pro running
+Debian is the primary x86_64 QEMU/KVM qualification host. The Dell was
+decommissioned on December 17, 2026. Its earlier test records are
+historical evidence, not an active physical-boot requirement.
