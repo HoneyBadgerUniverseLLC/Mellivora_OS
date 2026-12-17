@@ -3887,6 +3887,13 @@ sys_clone:
         jge .cl_fail
         cmp dword [esi + TCB_STATE], TASK_FREE
         je .cl_have_slot
+        ; The detached thread has already left its kernel stack. Just as
+        ; sched_create_task does, recycle its unjoinable zombie on allocation.
+        cmp dword [esi + TCB_STATE], TASK_ZOMBIE
+        jne .cl_next_slot
+        test dword [esi + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .cl_have_slot
+.cl_next_slot:
         add esi, TCB_SIZE
         inc edx
         jmp .cl_find_slot
@@ -4263,10 +4270,14 @@ sched_exit_thread:
         mov [edi + TCB_EXIT_CODE], eax
         dec dword [task_count]
 
-        ; --- Wake anyone blocked in waitpid for this thread ---
+        ; --- Publish one join status, not one copy per waiter. ---
+        ; EBP holds the detached flag, ECX whether a waiter consumed the
+        ; status. The exiting thread is on KERNEL_STACK already.
+        mov ebp, [edi + TCB_TFLAGS]
         mov esi, [edi + TCB_PID]
         mov edi, task_table
         xor edx, edx
+        xor ecx, ecx
 .set_wake:
         cmp edx, MAX_TASKS
         jge .set_done
@@ -4275,19 +4286,42 @@ sched_exit_thread:
         mov ebx, [edi + TCB_WAIT_PID]
         cmp ebx, esi
         je .set_wake_found
-        cmp ebx, -1                     ; waiting for any child?
+        cmp ebx, -1                     ; any joinable task?
         jne .set_wake_next
+        test ebp, TFLAG_DETACHED
+        jnz .set_wake_next
+        test ecx, ecx
+        jnz .set_wake_next
 .set_wake_found:
-        mov dword [edi + TCB_WAIT_PID], 0
-        mov dword [edi + TCB_STATE], TASK_READY
-        mov ebx, [edi + TCB_ESP]
+        ; A detach can race a blocked join; it must wake with an error.
+        ; A second exact-id waiter also receives -1, not a duplicate status.
+        mov eax, -1
+        test ebp, TFLAG_DETACHED
+        jnz .set_wake_return
+        test ecx, ecx
+        jnz .set_wake_return
         mov eax, [thread_exit_code]
+        mov ecx, 1
+.set_wake_return:
+        mov dword [edi + TCB_WAIT_PID], 0
+        mov ebx, [edi + TCB_ESP]
         mov [ebx + 28], eax             ; EAX slot of the waiter's pushad frame
+        mov dword [edi + TCB_STATE], TASK_READY
 .set_wake_next:
         add edi, TCB_SIZE
         inc edx
         jmp .set_wake
 .set_done:
+        ; The blocked join already reaped this exit, so retaining the
+        ; zombie would leak a slot for the life of the process. Preserve
+        ; uncollected joinable statuses; detached zombies are recycled by
+        ; sched_create_task/sys_clone after the thread has switched away.
+        test ecx, ecx
+        jz .set_return
+        mov edi, [.set_tcb]
+        mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
+.set_return:
         popad
         ret
 .set_tcb: dd 0

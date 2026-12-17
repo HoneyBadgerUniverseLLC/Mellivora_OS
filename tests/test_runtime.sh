@@ -456,12 +456,20 @@ run_case "C program imports from a shared library" \
 # C library's mv_thread_create/mv_thread_join turn it into a function call. Four
 # threads run at once and share the heap, the globals and the pid while each has
 # its own stack; a thread that exits itself still reports its status; and 64
-# threads are created and joined one at a time, which is more than there are task
-# slots (128) or mapping records (32) unless each exit gives its own back.
+# threads are created and joined one at a time, which is more than there are
+# mapping records (32) unless each exit gives its own back. A separate
+# 160-round fixture crosses the 128 task-slot boundary.
 run_case "threads: one process, many stacks" \
     $'threadtest' \
     "THREAD_OK" \
     "" "CPU EXCEPTION|THREAD_FAIL|PAGE FAULT"
+# 160 sequential creations exceed the 128 task slots without restarting.
+run_case "thread slots: blocked join reaps exit" \
+    "thread_reap_test" "THREAD_REAP_JOIN_OK" \
+    "" "CPU EXCEPTION|THREAD_REAP_FAIL|PAGE FAULT" "" "" "" 90
+run_case "thread slots: detached clone recycles" \
+    "thread_reap_test d" "THREAD_REAP_DETACH_OK" \
+    "" "CPU EXCEPTION|THREAD_REAP_FAIL|PAGE FAULT" "" "" "" 90
 # The ELF side of the tree: the same runtime and the same link address as every
 # flat program, but left as an ELF32 executable. The loader reads the program
 # headers and copies each PT_LOAD segment to the address in its own header, so

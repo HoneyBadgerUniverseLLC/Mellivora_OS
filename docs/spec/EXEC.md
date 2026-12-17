@@ -324,8 +324,9 @@ The kernel takes an entry point and a stack pointer and no calling convention:
 names the function, so the thread's first instruction is an ordinary call and
 its `return` lands on the thread exit. `make check-runtime` runs `threadtest`
 (four threads sharing the heap, the globals and the pid, each with its own stack,
-plus 64 create/join cycles that would exhaust the task slots or the mapping
-records if either leaked) and `make check-loader` runs `hbx_thread`, which is the
+plus 64 create/join cycles that would exhaust the mapping records if they leaked)
+and `thread_reap_test` exercises 160 blocked joins and 160 detached thread
+creations in separate runs, exceeding the 128 task slots and `make check-loader` runs `hbx_thread`, which is the
 TLS half: two threads of one image, each checking across eight switches that the
 base slot names its own block and that the block still holds its own value.
 
