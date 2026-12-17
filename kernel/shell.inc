@@ -210,7 +210,11 @@ shell_main:
         call vga_print_dec
         mov esi, msg_boot_suf
         call vga_print
-
+        cmp byte [safe_mode], 0
+        je .normal_banner
+        mov esi, msg_safe_mode
+        call vga_print
+.normal_banner:
         call vga_reset_color
 
         ; Emit a machine-readable marker on COM1 now that the shell is up.

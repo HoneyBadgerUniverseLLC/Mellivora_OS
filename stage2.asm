@@ -98,6 +98,7 @@ stage2_entry:
         mov si, msg_stage2
         call print16
         call newline16
+        call boot_select_safe
 
         ;---------------------------------------
         ; Detect memory map via BIOS int 0x15, EAX=0xE820
@@ -259,6 +260,43 @@ halt16:
         cli
         hlt
         jmp halt16
+
+; F8 selects a one-boot maintenance mode; Enter or a two-second timeout
+; continues with ordinary startup. BIOS tick subtraction also exits safely
+; when the counter wraps at midnight.
+boot_select_safe:
+        pushad
+        mov byte [boot_safe], 0
+        mov si, msg_safe_select
+        call print16
+        call newline16
+        mov eax, [0x46C]             ; BIOS 18.2 Hz tick counter (DS=0)
+        mov [boot_wait_start], eax
+.poll:
+        mov ah, 1
+        int 0x16
+        jz .time
+        xor ah, ah
+        int 0x16
+        cmp ah, 0x42                 ; F8
+        je .selected
+        cmp al, 13                  ; Enter
+        je .done
+.time:
+        mov eax, [0x46C]
+        sub eax, [boot_wait_start]
+        cmp eax, 36
+        jae .done
+        hlt                          ; BIOS timer or keyboard IRQ wakes us
+        jmp .poll
+.selected:
+        mov byte [boot_safe], 1
+        mov si, msg_safe_selected
+        call print16
+        call newline16
+.done:
+        popad
+        ret
 
 [BITS 16]
 
@@ -473,6 +511,15 @@ pmode_entry:
         movzx eax, word [memory_map_count]
         mov [0x504], eax
         mov dword [0x508], memory_map
+        ; This is a disk boot, not the live optical handoff. Clear old flags
+        ; on warm reboot and use a magic rather than an uninitialized byte.
+        mov dword [0x50C], 0
+        mov dword [0x524], 0
+        mov dword [0x52C], 0
+        cmp byte [boot_safe], 1
+        jne .boot_mode_set
+        mov dword [0x52C], 0x4D534248  ; HBSM, BOOTINFO_SAFE_REQUEST
+.boot_mode_set:
 
         ; Kernel already at 0x100000.
         jmp 0x08:0x00100000
@@ -526,6 +573,10 @@ xmem_gdt:
 
 kern_dap:       times 16 db 0
 
+boot_safe:       db 0
+boot_wait_start: dd 0
+msg_safe_select: db "F8: Safe mode   Enter: Normal boot", 0
+msg_safe_selected: db "Safe mode selected", 0
 msg_stage2:     db "Stage 2 loader", 0
 msg_mem:        db "Memory: ", 0
 msg_entries:    db " regions", 0

@@ -154,6 +154,8 @@ BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
 BOOTINFO_KERNEL_SIZE equ 0x520      ; kernel image size in bytes (native install
                                     ; copies the running kernel from memory)
 BOOTINFO_BOOTMODE   equ 0x524       ; byte: 1 = auto-run installer, 2 = diagnostics
+BOOTINFO_SAFE_REQUEST equ 0x52C      ; disk loader only; HBSM magic if F8 selected
+BOOTINFO_SAFE_MAGIC equ 0x4D534248
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -930,6 +932,15 @@ kernel_entry:
         mov esi, msg_live_boot
         call serial_print
 .not_live_boot:
+        ; Only the native disk loader supports F8. The signature avoids
+        ; interpreting old loader memory as a boot option.
+        cmp dword [live_mode], 0
+        jne .boot_mode_ready
+        cmp dword [BOOTINFO_SAFE_REQUEST], BOOTINFO_SAFE_MAGIC
+        jne .boot_mode_ready
+        mov byte [safe_mode], 1
+        mov dword [BOOTINFO_SAFE_REQUEST], 0 ; one-shot, no stale warm reboot
+.boot_mode_ready:
 
         LOGBOOT LOG_INFO, log_cpu
         call tss_init
@@ -1120,7 +1131,13 @@ kernel_entry:
         call sess_boot
         LOGBOOT LOG_INFO, log_sessions
         call svc_boot
+        cmp byte [safe_mode], 0
+        jne .safe_services
         LOGBOOT LOG_INFO, log_services
+        jmp .services_ready
+.safe_services:
+        LOGBOOT LOG_INFO, log_safe_services
+.services_ready:
         call taskq_boot
 
         ; Enter the command shell

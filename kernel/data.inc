@@ -120,6 +120,7 @@ motd_str:
 
 msg_boot_time:  db "  Boot complete in ", 0
 msg_boot_suf:   db "s", 0x0A, 0
+msg_safe_mode:  db "  SAFE MODE - automatic services and tasks disabled", 0x0A, 0
 
 ; Emitted on COM1 once the shell reaches its first prompt, so a headless QEMU
 ; run can be verified without a display. Consumed by tests/test_boot.sh — the
@@ -924,6 +925,7 @@ live_root_base:  resd 1         ; physical address of the RAM root volume
 live_root_sects: resd 1         ; RAM root size in 512-byte sectors
 live_kernel_size: resd 1        ; kernel image size in bytes (for native install)
 live_boot_mode:  resd 1         ; boot-menu choice: 0 try, 1 install, 2 diagnostics
+safe_mode:       resb 1         ; one-boot suppression of automatic launches
 hbfs_format_blocks: resd 1      ; total data blocks the formatter writes
                                 ; (HBFS_TOTAL_BLOCKS for a disk; smaller for RAM)
 

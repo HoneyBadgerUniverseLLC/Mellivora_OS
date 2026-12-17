@@ -1384,6 +1384,10 @@ svc_parse_u32:
 ; Start every service whose start type is EAX (<= SVC_AUTO).
 svc_start_type:
         pushad
+        ; Boot/system/logon launchers all pass here. Loading records and
+        ; explicit administrator starts still work in safe mode.
+        cmp byte [safe_mode], 0
+        jne .sstt_done
         mov [.sstt_type], eax
         mov dword [.sstt_i], 0
 .sstt_loop:

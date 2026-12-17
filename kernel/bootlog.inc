@@ -809,6 +809,7 @@ log_live:        db "live: RAM root formatted and populated", 0
 log_vfs:         db "vfs: file tables ready", 0
 log_sessions:    db "session: 0 exists for services, nobody logged on", 0
 log_services:    db "scm: boot and system services started", 0
+log_safe_services: db "scm: SAFE_MODE_ACTIVE; automatic services and tasks suppressed", 0
 log_locks:       db "selftest: lock order gate refuses the wrong order", 0
 log_pmmtest:     db "selftest: frame allocator preserves registers", 0
 log_fputest:     db "selftest: x87 and SSE state round trip", 0

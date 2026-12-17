@@ -413,6 +413,8 @@ taskq_run:
 ;-----------------------------------------------------------------------
 taskq_run_type:
         pushad
+        cmp byte [safe_mode], 0
+        jne .trt_done
         mov [.trt_type], eax
         mov dword [.trt_i], 0
 .trt_loop:
@@ -444,6 +446,8 @@ taskq_run_type:
 ;-----------------------------------------------------------------------
 taskq_tick:
         pushad
+        cmp byte [safe_mode], 0
+        jne .tt_done
         mov dword [.tt_i], 0
 .tt_loop:
         mov eax, [.tt_i]

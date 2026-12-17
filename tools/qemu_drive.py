@@ -18,6 +18,7 @@ Options:
                       after the command is typed (default 6)
   --timeout N         seconds to wait for the boot marker (default 60)
   --require-shell-ready  also wait for SHELL_READY before sending commands
+  --boot-safe         press F8 during the native disk loader's selection window
   --via serial|sendkey  input transport (default serial)
   --expect TEXT       require TEXT in serial+screen (repeatable)
   --reject TEXT       fail if TEXT appears in serial+screen (repeatable)
@@ -411,6 +412,7 @@ def main() -> int:
     if chosen_profile:
         os.environ["MV_PROFILE"] = chosen_profile
     want_json = "--json" in args
+    boot_safe = "--boot-safe" in args
 
     qemu = find_qemu()
     tmp = tempfile.mkdtemp(prefix="mellivora-drive-")
@@ -432,24 +434,36 @@ def main() -> int:
          "-serial", f"unix:{ser_path},server=on,wait=on",
          "-monitor", f"unix:{mon_path},server,nowait"]
         + (["-smp", smp] if smp else [])
+        + (["-S"] if boot_safe else [])
         + usb_storage_args(usb_disks, usb_backends)
         + [x for d in devices for x in ("-device", d)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     ser = None
+    mon_ctl = None
     serial_mark = 0
     screen = slog = regs = ""
     failure = None
     powered_off = False
     try:
         ser = SerialConsole(ser_path)
+        if boot_safe:
+            # With -S, attach both consoles before starting the CPU. Press F8
+            # through BIOS input during stage 2, not via a kernel test hook.
+            mon_ctl = Monitor(mon_path)
+            mon_ctl.sock.settimeout(0.05)
+            mon_ctl.cmd("cont", 0.15)
+            for _ in range(12):
+                mon_ctl.send_key("f8", 0.20)
+            mon_ctl.sock.settimeout(2.0)
         if not ser.wait_for("MELLIVORA_BOOT_OK", timeout, proc):
             failure = "boot marker never appeared"
         elif "--require-shell-ready" in args and not ser.wait_for("SHELL_READY", timeout, proc):
             failure = "shell ready marker never appeared"
         else:
             time.sleep(0.3)
-            mon_ctl = Monitor(mon_path)
+            if mon_ctl is None:
+                mon_ctl = Monitor(mon_path)
 
             # A machine that has booted is the only place a hot-plug can be
             # tested: the device is added (or removed) here, before anything is
