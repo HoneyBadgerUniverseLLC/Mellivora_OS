@@ -1163,6 +1163,7 @@ kernel_entry:
 %include "kernel/comp.inc"
 %include "kernel/filesearch.inc"
 %include "kernel/isr.inc"
+%include "kernel/recovery.inc"
 %include "kernel/ipc.inc"
 %include "kernel/net.inc"
 %include "kernel/paging.inc"

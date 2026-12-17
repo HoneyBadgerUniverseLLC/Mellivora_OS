@@ -11,6 +11,16 @@ isr_default:
 isr_exception_noerr:
         IRQ_FLAT_DATA_SEGS
         ; Stack: [EIP] [CS] [EFLAGS]
+        ; A supervisor exception must not restart the shell with damaged state.
+        test byte [esp + 4], 3
+        jnz .exc_user
+        mov eax, [esp]
+        movzx ebx, word [esp + 4]
+        xor ecx, ecx
+        xor edx, edx
+        mov esi, recovery_kind_noerr
+        jmp recovery_fatal_stop
+.exc_user:
         ; Save the faulting EIP for display
         push eax
         mov eax, [esp + 4]      ; EIP is at esp+4 (after our push eax)
@@ -42,17 +52,9 @@ isr_exception_noerr:
         call exc_dump_regs
         call vga_reset_color
         popad
-        ; Recover: a ring 3 fault killed only the offending task; a kernel
-        ; fault leaves nothing safe to return to, so the shell restarts.
+        ; Only the ring-3 path reaches this point.
         mov esp, KERNEL_STACK
-        ; Only a user-mode fault is recoverable by killing the task; a kernel
-        ; fault leaves state we cannot trust, so the shell restarts instead.
-        test dword [exc_cs], 3
-        jz .exc_noerr_fatal
         call fault_kill_current_task
-        sti
-        jmp shell_main
-.exc_noerr_fatal:
         sti
         jmp shell_main
 
@@ -60,6 +62,15 @@ isr_exception_noerr:
 isr_exception_err:
         IRQ_FLAT_DATA_SEGS
         ; Stack: [ErrorCode] [EIP] [CS] [EFLAGS]
+        test byte [esp + 8], 3
+        jnz .exc_user
+        mov eax, [esp + 4]
+        movzx ebx, word [esp + 8]
+        mov ecx, [esp]
+        xor edx, edx
+        mov esi, recovery_kind_err
+        jmp recovery_fatal_stop
+.exc_user:
         push eax
         mov eax, [esp + 8]      ; EIP is at esp+8 (errcode + push eax)
         mov [exc_eip], eax
@@ -100,14 +111,8 @@ isr_exception_err:
         ; Recover: a ring 3 fault kills only the offending task, so the shell
         ; and the rest of the system stay alive.
         mov esp, KERNEL_STACK
-        ; Only a user-mode fault is recoverable by killing the task; a kernel
-        ; fault leaves state we cannot trust, so the shell restarts instead.
-        test dword [exc_cs], 3
-        jz .exc_fatal_shell1
+        ; Only the ring-3 path reaches this point.
         call fault_kill_current_task
-        sti
-        jmp shell_main
-.exc_fatal_shell1:
         sti
         jmp shell_main
 
