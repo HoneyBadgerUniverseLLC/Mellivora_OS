@@ -1110,6 +1110,7 @@ check-constants:
 # The v4 superblock's checksum and the offline audit that recomputes it. Both
 # build their own images in a temporary directory, so this needs no build.
 check-hbfs-checksum:
+	@python3 tests/test_hbfs_format_selection.py
 	@python3 tests/test_hbfs_checksum.py
 
 # The extent form: a file whose entry names runs instead of data. Offline, like
