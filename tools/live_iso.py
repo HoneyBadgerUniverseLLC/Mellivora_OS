@@ -504,7 +504,7 @@ GATES = {
     "live": ("tests/test_live.py", 3600, "live optical boot, RAM root, volatility, sentinel disk"),
     "install": ("tests/test_install.py", 5400, "native file-by-file install, boot, refusal, fault"),
     "ehci": ("tests/test_ehci_keyboard.py", 3600, "EHCI USB keyboard on an i8042-less machine"),
-    "capacity": ("tests/test_capacity.py", 10800, "install matrix from 17 MiB to the 2 GiB ceiling"),
+    "capacity": ("tests/test_capacity.py", 10800, "install matrix from the payload boundary to the 2 GiB ceiling"),
 }
 
 
