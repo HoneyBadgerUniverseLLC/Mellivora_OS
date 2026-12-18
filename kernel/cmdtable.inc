@@ -415,8 +415,8 @@ det_acpi:
         db "  DSDT that shutdown writes. ACPI is taken over at boot, so those", 0x0A
         db "  registers are this kernel's, not the firmware's.", 0x0A, 0
 sum_quota: db "How much disk each user holds, and what the ceiling is", 0
-sum_key: db "Named secrets the volume cipher reads: add, list, delete", 0
-sum_crypt: db "Encrypt the volume (AES-256-XTS) and open it with a stored key", 0
+sum_key: db "Named in-memory secrets: add, list, delete", 0
+sum_crypt: db "Report retirement of experimental volume encryption", 0
 sum_sett: db "The configuration store: typed values under \Registry", 0
 det_sett:
         db "sett set PATH NAME u32 N|str TEXT|bin HEX|secret HEX", 0x0A
@@ -436,11 +436,8 @@ det_key:
         db "  are forgotten at reboot. A secret is never printed back.", 0x0A
         db 0
 det_crypt:
-        db "crypt status | crypt format KEY confirm | crypt unlock KEY", 0x0A
-        db "  format destroys the volume and stamps it with KEY from the store;", 0x0A
-        db "  every 4 KiB block from the end of the journal up is AES-256-XTS.", 0x0A
-        db "  A volume whose key is missing is refused, not formatted.", 0x0A
-        db 0
+        db "crypt: retired from standard 16.0.0; no volume changes.", 0x0A
+        db "  Encrypted media is refused. See Experiment/Encryption.", 0x0A, 0
 det_quota:
         db "quota [set UID BLOCKS | rebuild]", 0x0A
         db "  Show the per-user accounting: blocks held and the ceiling,", 0x0A

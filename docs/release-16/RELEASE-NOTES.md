@@ -8,7 +8,8 @@ Burrows is archived in Experiment/Burrows and is not built.
 ## Included
 
 - HBFS v4 for fresh unencrypted images and installations; existing v3
-  volumes are preserved, and encrypted volumes use v3. No automatic
+  plain volumes are preserved. Experimental volume encryption is retired to
+  Experiment/Encryption; encrypted media is refused without mounting. No automatic
   conversion. Permission and extended-attribute changes preserve v4 metadata.
 - Segment handling on interrupt entry, task-slot recycling for blocked
   waitpid and thread join/detach, and rejection of invalid wait targets.

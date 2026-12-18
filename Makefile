@@ -945,11 +945,8 @@ check-snapshot: $(POPULATE_STAMP) tools/fsck_hbfs.py
 check-loader: $(POPULATE_STAMP)
 	@LOADER_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_loader.sh $(IMAGE)
 
-# The volume-encryption gate: format a *copy* with AES-256-XTS, prove the file
-# is ciphertext on the raw image, then prove a reboot without the key refuses
-# the volume, a wrong key leaves it byte-identical, and the right key reads the
-# file back. It copies the image because `crypt format` destroys the volume it
-# is given; running it in place once tombstoned every program in the image.
+# Retired encryption must be refused without touching the disk. Normal v3/v4
+# and credential store behavior remain qualified.
 check-crypt: $(POPULATE_STAMP)
 	@CRYPT_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_crypt.sh $(IMAGE)
 
@@ -1306,7 +1303,7 @@ help:
 	@echo "    make check        Run regression suite"
 	@echo "    make crash-test   Kill QEMU at random points and require fsck to pass (HBFS journal)"
 	@echo "    make check-faults Inject OOM / disk-full / frame drops and require clean errors"
-	@echo "    make check-crypt  Prove an AES-256-XTS volume round-trips and refuses a wrong key"
+	@echo "    make check-crypt  Prove encrypted volumes are refused without writes; plain v3/v4 still work"
 	@echo "    make check-twovm  Share, mount, log on, print and control a service across two VMs"
 	@echo "    make check-fuzz   Feed a machine malformed frames (NETWORK.md item 2 is open: it fails)"
 	@echo "    make check-usb    Find the USB host controller and report what is on its ports"

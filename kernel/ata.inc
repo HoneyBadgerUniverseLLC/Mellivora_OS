@@ -903,7 +903,7 @@ ata_write_sectors_raw:
         mov ecx, [esp + 24]            ; caller ECX = count
         mov [.awl_lba], eax
         mov [.awl_cnt], ecx
-        mov eax, [esp + 4]             ; caller ESI = source
+        mov eax, [esp + 4]             ; caller ESI = source (PUSHAD layout)
         mov [.awl_src], eax
 
         ; RAM-backed root: the port field holds the volume base; a write is

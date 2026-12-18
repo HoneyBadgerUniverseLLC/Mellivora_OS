@@ -246,7 +246,7 @@ def stamp_run_checksum(run):
 def create_superblock(version=HBFS_DEFAULT_VERSION, features=None, generation=0):
     """Create an HBFS superblock: v4 by default, v3 on explicit request.
 
-    v3 writes the version field as 3, including on encrypted volumes: the kernel enables the write-ahead journal for any
+    v3 writes the version field as 3: the kernel enables the write-ahead journal for any
     version >= 2, so a v3 volume that claims version 1 would be mounted as a
     v1 volume and run without crash recovery. v4 writes 4, the feature and
     generation words, the high halves of the 64-bit block counters and a
@@ -377,6 +377,12 @@ class FSImage:
         if len(existing_sb) == SECTOR_SIZE:
             magic = struct.unpack_from('<I', existing_sb, 0)[0]
             stored_version = struct.unpack_from('<I', existing_sb, 4)[0]
+            if magic == HBFS_MAGIC and (
+                    struct.unpack_from('<I', existing_sb, 48)[0] & 4 or
+                    (stored_version == 3 and
+                     struct.unpack_from('<I', existing_sb, 96)[0] == 1)):
+                self.img.close()
+                raise SystemExit("Error: encrypted HBFS volume refused; no changes made")
             detected = (3 if magic == HBFS_MAGIC and 1 <= stored_version <= 3
                         else 4 if magic == HBFS4_MAGIC and stored_version == 4
                         else None)

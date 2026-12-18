@@ -16,7 +16,8 @@ Try Mellivora in a fresh BIOS x86 virtual machine using QEMU or UTM
 x86/KVM test host. Physical PC boot and installation remain experimental.
 
 Fresh unencrypted system images and installations use HBFS v4. Existing
-v3 volumes are preserved; encrypted volumes use v3. No automatic
+plain v3 volumes are preserved. Experimental encrypted volumes are refused;
+see [Experiment/Encryption](Experiment/Encryption). No automatic
 in-place conversion occurs. Back up disks before installing, and
 use only disposable VM disks for experiments.
 

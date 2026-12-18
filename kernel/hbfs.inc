@@ -173,17 +173,19 @@ hbfs_init:
         cmp ecx, eax
         ja .bad_layout
 
-        ; A feature bit this kernel does not implement changes how the volume
-        ; must be read and written; mounting it read-write would corrupt it.
+        ; Refuse retired v3 encryption before replay or any metadata I/O.
+        ; The exact legacy dword 1 overlaps the ordinary ASCII label; do not
+        ; interpret an arbitrary nonzero label as an encryption marker.
         mov eax, [hbfs_super_buf + HBFS_SB_FEATURES]
-        test eax, ~(HBFS_FEAT_PERMS | HBFS_FEAT_XATTR | HBFS_FEAT_CRYPT)
+        test eax, HBFS_FEAT_CRYPT
+        jnz .encrypted_refused
+        cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
+        jne .plain_features
+        cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], 1
+        je .encrypted_refused
+.plain_features:
+        test eax, ~(HBFS_FEAT_PERMS | HBFS_FEAT_XATTR)
         jnz .bad_features
-
-        ; An encrypted volume needs its key before anything in the data area
-        ; is read. A refusal here is not a format: the volume stays intact and
-        ; `crypt unlock` can open it once the key is in the store.
-        call hbfs_crypt_load
-        jc .locked_volume
 
         ; Filesystem exists
         mov esi, msg_hbfs_found
@@ -371,14 +373,11 @@ hbfs_init:
 .bad_features:
         mov esi, msg_hbfs_bad_features
         jmp .refuse
-.locked_volume:
-        ; hbfs_crypt_load has already said why. Nothing may be read or written
-        ; against a volume whose cipher is not open.
-        mov dword [hbfs_mounted], 0
-        mov dword [hbfs_read_only], 0
-        mov dword [hbfs_total_blocks], 0
-        popad
-        ret
+.encrypted_refused:
+        mov esi, msg_hbfs_crypt_retired
+        call serial_print
+        mov esi, msg_hbfs_crypt_retired
+        jmp .refuse
 
 .v3_snap_bad:
         mov esi, msg_hbfs_snap_err
@@ -438,14 +437,7 @@ hbfs_format:
         pushad
         cld
 
-        ; A formatted volume is v4, unless it is being made encrypted: an
-        ; encrypted volume is written through the block layer on the way out,
-        ; and the crypt feature is not implemented for v4's checksummed runs,
-        ; so a crypt volume is v3 with the crypt feature bit set.
-        ; (see hbfs_format_crypt below) This used to write version 2 with no
-        ; feature word: the volume a user created in the OS was older than the
-        ; one the builder ships, carried no checksums, and had to be upgraded
-        ; before permissions or xattrs worked.
+        ; The standard formatter always creates a checksummed v4 volume.
         mov edi, hbfs_super_buf
         mov ecx, 512 / 4
         xor eax, eax
@@ -481,17 +473,9 @@ hbfs_format:
         jnz .cfmt_label
 .cfmt_label_done:
         mov edi, hbfs_super_buf
-        cmp dword [hbfs_format_crypt], 0
-        je  .fmt_v4_header
-        mov dword [edi + 0], HBFS_MAGIC
-        mov dword [edi + 4], HBFS_VERSION_V3
-        mov dword [edi + HBFS_SB_FEATURES], HBFS_FEAT_PERMS | HBFS_FEAT_XATTR | HBFS_FEAT_CRYPT
-        jmp .fmt_header_done
-.fmt_v4_header:
         mov dword [edi + 0], HBFS4_MAGIC
         mov dword [edi + 4], HBFS4_VERSION
         mov dword [edi + HBFS4_OFF_FEATURES], HBFS4_FEATURE_EXTENTS | HBFS4_FEATURE_JOURNAL
-.fmt_header_done:
         call hbfs_write_superblock          ; stamp the CRC, then write
         jc .fmt_fail
 
@@ -588,13 +572,7 @@ hbfs_format:
         mov  edi, hbfs_block_buf
         call ata_read_sectors
         jc   .fmt_fail
-        cmp  dword [hbfs_format_crypt], 0
-        je   .fmt_check_v4
-        cmp  dword [hbfs_block_buf], HBFS_MAGIC
-        jmp  .fmt_checked
-.fmt_check_v4:
         cmp  dword [hbfs_block_buf], HBFS4_MAGIC
-.fmt_checked:
         jne  .fmt_fail
 
         ; A fresh volume has an empty root: any working directory, cached

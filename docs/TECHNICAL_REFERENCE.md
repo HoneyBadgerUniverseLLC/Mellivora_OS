@@ -17,7 +17,8 @@ disk installation; the [live media lifecycle](LIVE_ISO_LIFECYCLE.md) explains
 artifact immutability, the qualification gates and published hashes.
 
 At 16.0.0 fresh unencrypted installations use HBFS v4; existing v3
-volumes retain their format and encrypted volumes use v3. HBFS v5 is
+plain volumes retain their format. Encrypted volumes are refused; the
+volume encryption implementation is archived in Experiment/Encryption. HBFS v5 is
 design work, not a released filesystem. Keep separate disposable virtual
 disks for format tests; never use a physical host disk for installer
 experiments. The [16.0 practical qualification and release scope](release-16/RELEASE-NOTES.md)

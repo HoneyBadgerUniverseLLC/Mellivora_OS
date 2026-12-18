@@ -189,7 +189,7 @@ strict-fsck clean; `check-sett-crash` 18 crash points none mixed;
 - **v5**: design-only. [HBFS-V5-DESIGN-HANDOFF.md](../engineering-prompts/HBFS-V5-DESIGN-HANDOFF.md)
   exists; no v5 code or format change is made without owner review of the
   format/ABI and invariants.
-- **Encryption**: volume encryption stays v3 (AES-256-XTS); no v4 encryption
+- **Historical encryption experiment**: volume encryption was v3 (AES-256-XTS); no v4 encryption
   claim is made.
 
 ## A3 — Burrows Desktop Environment 1.0 (baseline audit)
@@ -270,3 +270,7 @@ P1 broken journeys and P2 polish/debt found in A1.
 | A1-15 | P2 | `check-runtime` "the volume is clean before the profile gate" flaked under TCG: the double-`repair` walk's default 6 s expect-wait expired before `repair` printed | `tests/test_runtime.sh` (case at line 886) | `make check-runtime CHECK_ALLOW_SKIP=0` on the A1 baseline | Give the case an explicit `WAIT_S` budget (test-only change) | The case itself, run in isolation and in the full re-run | Fixed: `WAIT_S` added; full re-run 193/193 exit 0; pristine probe 5/5 and accumulated-state probe `leaks 0 shared 0 lost 0` confirm no kernel leak |
 | A3-01 | P1 | An app launched from the launcher lost keyboard input: the launcher's exit cleared the console foreground group that `gui_spawn_program` had assigned to the new app, so the app's sleep fell through to the shell's input loop | `kernel/syscall.inc`, `kernel/burrows.inc` | Open `burrows`, F1 → `bsettings`, press `2`/Enter; no theme change and no key events reach Settings | In `sys_exit`, clear `tty_fg_pgid` only when the exiting task owns that group | `check-desktop` "Heritage palette applies" and the settings journeys | Fixed: `fac1949` |
 | A3-02 | P2 | Ctrl+Esc and Alt+Up shared keyboard code `0x95`: with an app focused Ctrl+Esc maximized instead of opening the Start menu, and Alt+Up delivered no maximize shortcut | `kernel/isr.inc`, `kernel/burrows.inc` | Focus a window, press Ctrl+Esc and Alt+Up | Use `0x98` for Alt+Up and handle `0x95` as the Start menu toggle in `sys_gui` | `check-desktop` Ctrl+Esc and Alt+Up/Down/F4 cases | Fixed: `fac1949` |
+
+### Standard 16.0.0 scope correction (December 18)
+
+Experimental volume encryption is retired under Experiment/Encryption. Earlier encryption round-trip evidence is historical, not evidence for the standard release. The replacement check-crypt gate verifies refusal without writes and normal v3/v4 compatibility; qualification remains pending until this gate and the full suite pass.
