@@ -7,14 +7,14 @@ HB Lair shell commands, file management and application workflows.
 
 Mellivora/OS is a small independent 32-bit x86 computer environment. You
 can explore an unfamiliar operating system, keep simple text files, try
-command-line utilities, write programs and experiment with the Burrows
-desktop. It is not a Windows/Linux replacement: existing desktop
+command-line utilities, write programs and explore standalone graphics.
+Mellivora 16 is shell-first: Burrows is archived, not shipped. Existing desktop
 applications do not run automatically, and physical installation is not
 yet qualified. A disposable virtual machine is the best place to start.
 
 ### Start without changing your computer
 
-1. Visit the [15.2.0 release](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0)
+1. Visit the [release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases)
    and check which artifacts and checksums are currently available.
    If there is a Live ISO, match its checksum and attach it as a virtual
    CD in a fresh BIOS-compatible x86 VM. Select **Try**, not Install.
@@ -40,7 +40,7 @@ yet qualified. A disposable virtual machine is the best place to start.
 | Write a note | `edit todo.txt` |
 | Find files and organize projects | `cd`, `dir -l`, `copy`, `ren` |
 | Learn assembly, BASIC or C | Look in /samples; follow the programming guide |
-| Explore graphics | `burrows` (experimental) |
+| Explore graphics | `colors` or other standalone graphics applications |
 | Take a break | `snake`; see the `/games` directory |
 | Understand the machine | `ver`, `mem`, `df`, `disk` |
 
@@ -69,15 +69,14 @@ Enter `cd /samples` then `dir` to find examples. `cd /` returns to
 the root. Run `hello` to try a bundled program and `snake` for a game
 (where present in your image). Esc exits most interactive programs.
 The [tutorial](TUTORIAL.md) walks through a first assembly program, C
-compilation, scripts and the desktop. The [programming guide](PROGRAMMING_GUIDE.md)
+compilation and scripts. The [programming guide](PROGRAMMING_GUIDE.md)
 explains the native development environment.
 
-To explore Burrows, type `burrows`. Try the Start menu, file browser
-or terminal; F1 opens the launcher, F2 the terminal, Alt+F4 closes the
-focused window and Esc leaves the desktop once menus are closed.
-Available applications depend on the build. Save first; Burrows is
-still experimental. The example desktop and utilities are not promises
-of compatibility with existing desktop operating systems.
+Use standalone graphics and games directly from the shell. The Burrows
+desktop is an archived experiment, not included in version 16. See
+the [release notes](release-16/RELEASE-NOTES.md) for storage changes:
+new unencrypted installs use HBFS v4; your existing v3 disk is not
+automatically converted. Keep a backup and use a separate VM drive.
 
 ### If something goes wrong
 
@@ -93,8 +92,6 @@ of compatibility with existing desktop operating systems.
 
 For an overview of internals use the [technical guide](TECHNICAL_REFERENCE.md).
 The rest of this document is the detailed shell and application reference.
-
----
 
 ---
 

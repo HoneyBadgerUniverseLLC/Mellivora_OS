@@ -16,10 +16,11 @@ The [live installer design](LIVE_INSTALL_DESIGN.md) separates RAM boot from
 disk installation; the [live media lifecycle](LIVE_ISO_LIFECYCLE.md) explains
 artifact immutability, the qualification gates and published hashes.
 
-At 15.2.0 HBFS v3 remains the default; v4 is optional. HBFS v5 is
+At 16.0.0 fresh unencrypted installations use HBFS v4; existing v3
+volumes retain their format and encrypted volumes use v3. HBFS v5 is
 design work, not a released filesystem. Keep separate disposable virtual
 disks for format tests; never use a physical host disk for installer
-experiments. The [15.2.0 qualification record](release-15.2.0/QUALIFICATION.md)
+experiments. The [16.0 practical qualification and release scope](release-16/RELEASE-NOTES.md)
 and [known issues](KNOWN_ISSUES.md) distinguish QEMU/UTM testing from
 physical hardware outcomes. Physical page faults and resets are
 unresolved. No physical install qualification is claimed. The
@@ -143,7 +144,6 @@ The kernel starts executing at 1 MB in 32-bit protected mode.
    - AC'97 audio
    - ATA Bus Master DMA
    - VirtIO devices
-   - Burrows desktop compositor
    - AHCI SATA controller (`ahci_init`)
    - HBFS filesystem (with VFS mount)
    - GDB remote stub (`gdbstub_init`)
@@ -152,7 +152,6 @@ The kernel starts executing at 1 MB in 32-bit protected mode.
    - AC'97 audio
    - ATA Bus Master DMA
    - VirtIO devices
-   - Burrows desktop compositor
    - HBFS filesystem
    - Default environment variables
 2. Prints the HB Lair banner

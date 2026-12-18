@@ -1,5 +1,16 @@
 # Mellivora OS - Changelog
 
+## v16.0.0 - Shell-first operation and reliability
+
+- HB Lair is the primary interface; Burrows is archived. Standalone graphics remain.
+- New unencrypted images and fresh installs use HBFS v4. Existing v3 and encrypted volumes retain their format.
+- Preserve v4 checksums through permissions and xattr updates; retain existing format/recovery safeguards.
+- Repair SMP interrupt entry, blocked waitpid, thread join/detach slot reclamation, and invalid wait targets.
+- Align the embedded C module, and require complete boot initialization before reporting readiness.
+- Fail-stop on unrecoverable supervisor faults with bounded serial diagnostic context; user faults remain task-local.
+- Updated beginner user guide, technical reference, release scope and recovery instructions.
+- Physical installation, HBFS v5, and unfinished F8 maintenance mode are outside this release.
+
 ## v15.2.0 - HBFS durability, live disc and installer consolidation
 
 - Added a legacy BIOS Live USB image with the same RAM-based Try environment.

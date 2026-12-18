@@ -1,17 +1,30 @@
 ![Mellivora/OS](hb-classic-banner.svg)
 
-# Mellivora/OS
+# Mellivora/OS 16.0.0
 
-A hobby operating system for 32-bit x86 PCs, written in assembly and C. It has its own kernel, filesystem, command-line shell, standalone graphics, programming tools and user applications.
+An independent hobby operating system for 32-bit BIOS-compatible x86 PCs,
+written in assembly and freestanding C. It includes the HB Lair shell,
+HBFS, programming tools, standalone graphics and native applications.
+Version 16 is command-line oriented; Burrows is archived, not shipped.
 
-Developed primarily under QEMU, with interactive testing in UTM and KVM on an x86 host. Version 15.2.0 adds multi-device ATA selection, HBFS recovery and installer safety improvements, a RAM-backed Live CD and legacy BIOS Live USB, and keyboard and remote-console fixes. Fresh unencrypted system images and live installations use HBFS v4. Existing HBFS v3 volumes retain their format; encrypted volumes use v3. No automatic in-place conversion is performed. Mellivora 16 is command-line only; the Burrows desktop experiment is archived in `Experiment/Burrows/`. Standalone graphics modes remain supported. Physical PC support is experimental: page faults and unexpected resets have been observed, and physical installation is not qualified. Use virtual machines for normal operation.
+[Start here: User guide](docs/USER_GUIDE.md) | [Technical guide](docs/TECHNICAL_REFERENCE.md) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md)
 
-Source history: v1.0 → v15.2.0. Latest published release: [v15.2.0](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) (December 13, 2026). Installer images and checksums are attached by the release packaging workflow after validation; consult the release page for available assets and the [qualification record](docs/release-15.2.0/QUALIFICATION.md) for test evidence and limitations.
+[Release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases) | [16.0.0 release notes](docs/release-16/RELEASE-NOTES.md) | [Known issues](docs/KNOWN_ISSUES.md)
 
-The current tree provides 210 syscalls, 133 built-in shell commands, 16 reusable `.inc` libraries and 44 source files in the sample collection.
+Try Mellivora in a fresh BIOS x86 virtual machine using QEMU or UTM
+(x86 emulation on Apple Silicon). The Intel MacBook Pro is the primary
+x86/KVM test host. Physical PC boot and installation remain experimental.
 
-[Downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) | [Start here: User guide](docs/USER_GUIDE.md) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md) | [Technical guide](docs/TECHNICAL_REFERENCE.md) | [Known issues](docs/KNOWN_ISSUES.md)
+Fresh unencrypted system images and installations use HBFS v4. Existing
+v3 volumes are preserved; encrypted volumes use v3. No automatic
+in-place conversion occurs. Back up disks before installing, and
+use only disposable VM disks for experiments.
 
-Development tree: [HB PILOT and TesseraGrid native console applications](docs/UNIVERSAL_APPS.md).
+The source tree provides 210 syscalls, 133 built-in shell commands,
+16 reusable `.inc` libraries and 44 source files in the sample collection.
 
-[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY).
+Source history: v1.0 → v16.0.0. Previous published version:
+[v15.2.0](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0).
+
+[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain
+in effect; see [legacy license](LICENSE-MIT-LEGACY).

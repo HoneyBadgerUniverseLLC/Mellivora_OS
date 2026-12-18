@@ -1,6 +1,6 @@
-# Mellivora/OS 16 — Magnum Opus
+# Mellivora/OS 16 — Release plan
 
-The intended culmination of the independent Honey Badger workstation OS.
+The release focuses on a practical independent Honey Badger operating system.
 The goal is a system people can actually use, not a longer feature list.
 
 Baseline: c83c26f (15.2.0 post-release documentation). The v15.2.0 tag is
@@ -16,7 +16,7 @@ are not yet verified complete. Preserve and reconcile the 15.x line.
 | B1 | Hardware, SDK and guides | VM matrix, bounded physical scope, documented SDK and user workflows |
 | B2 | Engineering freeze | Strict CI, soak, crash matrix, security and performance evidence |
 | RC1 | Final package qualification | Exact-source media, install/reboot, persistence and checksums |
-| Final | Magnum Opus release | Owner approval, public artifacts verified and maintenance handoff |
+| Final | 16.0.0 release | Owner approval, public artifacts verified and maintenance handoff |
 
 ## Key decisions
 
