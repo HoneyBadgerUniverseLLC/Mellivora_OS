@@ -994,6 +994,7 @@ hbfs_journal_begin:
         mov  dword [hbfs_journal_failed],  0
         mov  dword [hbfs_journal_n_logged], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 1
+        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR], 0
         ; Flush superblock to disk immediately (so crash leaves state=1).
         ; No metadata may be written before the dirty marker is durable, so a
         ; marker that never reached the disk fails the whole transaction: every
@@ -1733,11 +1734,10 @@ hbfs_meta_write:
         ; checksum that the next mount would (rightly) refuse.
         cmp  dword [hbfs_super_buf], HBFS4_MAGIC
         jne  .mhw_stamped
+        ; The superblock is stamped at the actual write, after logging
+        ; its pre-image: logging advances JRNL_PTR in the resident buffer.
         cmp  eax, HBFS_SUPERBLOCK_LBA
-        jne  .mhw_bitmap?
-        call hbfs_stamp_superblock
-        jmp  .mhw_stamped
-.mhw_bitmap?:
+        je   .mhw_stamped
         mov  edx, eax
         sub  edx, HBFS_BITMAP_START
         cmp  edx, HBFS_BITMAP_SECTS
@@ -1776,9 +1776,15 @@ hbfs_meta_write:
         call hbfs_journal_log_sector
         jc  .mhw_fail
         mov eax, [ebp - 4]
+        cmp eax, HBFS_SUPERBLOCK_LBA
+        jne .mhw_other_sector
+        call hbfs_write_superblock
+        jmp .mhw_written
+.mhw_other_sector:
         mov ecx, 1
         mov esi, [ebp - 8]
         call ata_write_sectors
+.mhw_written:
         jc  .mhw_fail
         inc dword [ebp - 4]
         add dword [ebp - 8], 512
