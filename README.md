@@ -14,4 +14,4 @@ The current tree provides 210 syscalls, 137 built-in shell commands, 18 reusable
 
 Development tree: [HB PILOT and TesseraGrid native console applications](docs/UNIVERSAL_APPS.md).
 
-[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY).
+Original Mellivora/OS code is [GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY). The independent TesseraGrid code and HB PILOT core retain the terms recorded in [universal app notices](c/prog/universal/NOTICE.md); bundled libsodium retains its [ISC license](c/crypto/libsodium/LICENSE).
