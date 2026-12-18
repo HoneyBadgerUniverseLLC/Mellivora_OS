@@ -16,8 +16,7 @@ Layout (all integers little-endian):
         parent path, NUL, basename, NUL
   file bytes follow the entries, each at its data_off.
 
-Classification mirrors populate.py: programs/*.bin go to /bin, /games or
-/Burrows (or the root); programs/*.hbl go to /lib.
+Classification mirrors populate.py: programs/*.bin go to /bin or /games (or the root); programs/*.hbl go to /lib.
 """
 
 import os
@@ -27,7 +26,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from populate import BURROWS_PROGRAMS, GAME_PROGRAMS, installs_at_root  # noqa: E402
+from populate import GAME_PROGRAMS, installs_at_root  # noqa: E402
 
 MAGIC = b"MVAR"
 
@@ -46,8 +45,6 @@ def classify(name: str) -> str:
     """Return the parent directory a program binary belongs in."""
     if installs_at_root(name):
         return "/"
-    if name in BURROWS_PROGRAMS:
-        return "/Burrows"
     if name in GAME_PROGRAMS:
         return "/games"
     return "/bin"
@@ -58,7 +55,7 @@ def build(programs_dir: str, out_path: str) -> None:
     blobs = []        # file data in entry order
 
     # Directories first, so the kernel creates them before their children.
-    for d in ("bin", "games", "Burrows", "lib", "boot"):
+    for d in ("bin", "games", "apps", "lib", "boot"):
         entries.append(("/", d, 0, b""))
 
     def add_file(parent: str, name: str, data: bytes) -> None:

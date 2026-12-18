@@ -17,6 +17,7 @@ Options:
   --wait N            keep polling for --expect text for up to N seconds
                       after the command is typed (default 6)
   --timeout N         seconds to wait for the boot marker (default 60)
+  --require-shell-ready  also wait for SHELL_READY before sending commands
   --via serial|sendkey  input transport (default serial)
   --expect TEXT       require TEXT in serial+screen (repeatable)
   --reject TEXT       fail if TEXT appears in serial+screen (repeatable)
@@ -370,6 +371,12 @@ def _after_last(text: str, needle: str) -> str:
     return "".join(lines[start + 1:])
 
 
+def unexpected_fault(transcript):
+    """Recognize unhandled faults in serial or VGA diagnostics."""
+    return re.search(r"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
+                     r"KERNEL PANIC|\[fault\] task killed", transcript, re.I)
+
+
 def main() -> int:
     args = sys.argv[1:]
     if len(args) < 2:
@@ -438,6 +445,8 @@ def main() -> int:
         ser = SerialConsole(ser_path)
         if not ser.wait_for("MELLIVORA_BOOT_OK", timeout, proc):
             failure = "boot marker never appeared"
+        elif "--require-shell-ready" in args and not ser.wait_for("SHELL_READY", timeout, proc):
+            failure = "shell ready marker never appeared"
         else:
             time.sleep(0.3)
             mon_ctl = Monitor(mon_path)
@@ -567,7 +576,7 @@ def main() -> int:
     # rule that forbids dying, and an --reject cannot undo this scan.
     faults = None
     if "--allow-fault" not in args:
-        faults = re.search(r"CPU EXCEPTION|double fault|triple fault", slog, re.I)
+        faults = unexpected_fault(combined)
     missing = [e for e in expects if e not in expect_haystack]
     rejected = [r for r in rejects if r in combined]
     surplus = []
@@ -616,7 +625,7 @@ def main() -> int:
                 if line.strip() and not line.startswith("QEMU"):
                     print(line)
         if faults:
-            print(f"\nFAIL: exception on COM1: {faults.group(0)}")
+            print(f"\nFAIL: unexpected guest fault: {faults.group(0)}")
         for e in missing:
             print(f"FAIL: expected text not found: {e!r}")
         for r in rejected:

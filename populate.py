@@ -61,11 +61,11 @@ HBFS_JOURNAL_BLOCKS = 4
 # and a v3 reader looking at a v4 volume still finds its geometry where it
 # expects it.
 #
-# Nothing here writes v4 by default - the image stays v3 until the writer can be
-# boot-verified - but the layout and the checksum are exercised by
-# `make check-hbfs-checksum`, and tools/fsck_hbfs.py --complain recomputes the
-# checksum from the bytes on disk.
+# New unencrypted host images use v4, consistent with the guest formatter.
+# Existing valid volumes retain their detected format; an explicit mismatch
+# is rejected rather than implicitly converting or reformatting a volume.
 HBFS4_MAGIC = 0x34424653              # 'HBF4'
+HBFS_DEFAULT_VERSION = 4
 HBFS_SB_LABEL = 80                    # the volume's name, 32 NUL-padded bytes
 HBFS4_OFF_FEATURES = 60
 HBFS4_OFF_GENERATION = 64
@@ -144,13 +144,21 @@ def lba_to_offset(lba):
 # ---------------------------------------------------------------------------
 # Incremental populate cache
 # ---------------------------------------------------------------------------
-_CACHE_FILE = os.environ.get("HBFS_POPULATE_CACHE", ".populate_cache")
+def _cache_path(image_path):
+    """Keep image-specific tombstones; retain the main image's legacy cache."""
+    override = os.environ.get("HBFS_POPULATE_CACHE")
+    if override:
+        return override
+    image = os.path.abspath(image_path)
+    if image == os.path.abspath("mellivora.img"):
+        return ".populate_cache"
+    return image + ".populate_cache"
 
 
-def _load_cache():
+def _load_cache(cache_path):
     """Load mtime cache from disk.  Returns (files_dict, tombstones_set)."""
     try:
-        with open(_CACHE_FILE, "r", encoding="utf-8") as f:
+        with open(cache_path, "r", encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, json.JSONDecodeError):
         return {}, set()
@@ -167,7 +175,7 @@ def _load_cache():
     return {}, set()
 
 
-def _save_cache(files, tombstones):
+def _save_cache(cache_path, files, tombstones):
     """Persist mtime cache and tombstones to disk."""
     payload = {
         "_v": 2,
@@ -175,7 +183,7 @@ def _save_cache(files, tombstones):
         "tombstones": sorted(tombstones),
     }
     try:
-        with open(_CACHE_FILE, "w", encoding="utf-8") as f:
+        with open(cache_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
     except OSError as exc:
         print(f"  WARNING: could not write cache file: {exc}")
@@ -235,11 +243,10 @@ def stamp_run_checksum(run):
     return value
 
 
-def create_superblock(version=3, features=None, generation=0):
-    """Create an HBFS superblock: v3 for the images, v4 on request.
+def create_superblock(version=HBFS_DEFAULT_VERSION, features=None, generation=0):
+    """Create an HBFS superblock: v4 by default, v3 on explicit request.
 
-    v3 writes the version field as 3, matching what the kernel's own
-    hbfs_format writes: the kernel enables the write-ahead journal for any
+    v3 writes the version field as 3, including on encrypted volumes: the kernel enables the write-ahead journal for any
     version >= 2, so a v3 volume that claims version 1 would be mounted as a
     v1 volume and run without crash recovery. v4 writes 4, the feature and
     generation words, the high halves of the 64-bit block counters and a
@@ -343,7 +350,7 @@ class FSImage:
 
     def __init__(self, image_path, version=None):
         self.image_path = image_path
-        self.version = 3 if version is None else version
+        self.version = HBFS_DEFAULT_VERSION if version is None else version
         # The volume may only claim the blocks the image can actually hold, so
         # a smaller image stays consistent instead of pointing past its end.
         global TOTAL_BLOCKS
@@ -909,7 +916,7 @@ Features:
   * Program execution (flat 32-bit & ELF binaries)
   * Ring 0/Ring 3 privilege separation with TSS
   * Full TCP/IP networking stack (RTL8139)
-  * Burrows desktop GUI (640x480x32)
+  * Standalone framebuffer graphics
   * TCC C compiler (compile & run C programs)
   * Batch file / script execution
   * Full-screen text editor (edit)
@@ -918,12 +925,12 @@ Features:
 Directory Structure:
   /bin      - Utility programs (edit, calc, sort, grep, etc.)
   /games    - Games (snake, tetris, 2048, life, etc.)
-  /Burrows  - Burrows GUI desktop applications
+  /apps     - package registration links
   /samples  - C source code samples for the TCC compiler
   /docs     - Documentation and text files
 
 Type 'help' for a list of commands.
-Type 'set PATH /bin:/games:/Burrows' to configure program search path.
+Type 'set PATH /bin:/games' to configure program search path.
 
 Serial Console (COM1):
   Mellivora includes a bidirectional serial port driver on COM1
@@ -1143,7 +1150,6 @@ echo Done.
 """,
 }
 
-# Burrows GUI applications — go into /Burrows subdirectory
 # Programs installed at the root of the volume rather than in /bin.
 # /bin is at the 224-entry limit of an HBFS subdirectory (roadmap M3
 # grows it); root holds 455 entries and is searched before PATH, so a program
@@ -1161,17 +1167,12 @@ def installs_at_root(prog_name: str) -> bool:
     return (prog_name in ROOT_PROGRAMS
             or prog_name.endswith(ROOT_PROGRAM_SUFFIXES))
 
-BURROWS_PROGRAMS = {
-    'bcalc', 'bedit', 'bforager', 'bhive', 'bnotes', 'bpaint',
-    'bplayer', 'bsettings', 'bsheet', 'bsysmon', 'bterm', 'bview',
-}
-
 # Classify programs into categories for subdirectories
 GAME_PROGRAMS = {
     'adventure', 'blackjack', 'breakout', 'connect4', 'doomfire',
     'galaga', 'guess', 'hangman', 'kingdom', 'life',
     'lunar', 'mastermind', 'matrix', 'maze', 'mine',
-    'neurovault', 'outbreak', 'pacman', 'iago', 'rain', 'raycaster', 'rogue',
+    'neurovault', 'outbreak', 'pacman', 'iago', 'rain', 'pong2p', 'rogue',
     'simon', 'snake', 'solitaire', 'starfield', 'tetris', 'tictactoe',
     'robotown', '2048',
 }
@@ -1217,7 +1218,8 @@ def main():
     # `del`'d inside the OS; we must NOT re-add them on `make full` unless the
     # host source file's mtime changes (which is treated as an explicit
     # "please re-add this" signal from the developer).
-    cache, tombstones = _load_cache()
+    cache_path = _cache_path(image_path)
+    cache, tombstones = _load_cache(cache_path) if fs.preserve_mode else ({}, set())
     new_cache = {}
     skipped = 0
     tombstoned_now = 0
@@ -1226,7 +1228,7 @@ def main():
     # Create subdirectories
     fs.create_subdir("bin")
     fs.create_subdir("games")
-    fs.create_subdir("Burrows")
+    fs.create_subdir("apps")
     fs.create_subdir("samples")
     fs.create_subdir("docs")
     # Shared libraries live where the loader looks first (EXEC.md section 6:
@@ -1248,7 +1250,6 @@ def main():
     expected_programs = {
         'bin': set(),
         'games': set(),
-        'Burrows': set(),
     }
 
     # Add text files to appropriate directories
@@ -1293,9 +1294,7 @@ def main():
                 if installs_at_root(prog_name):
                     continue            # installed at the root above
                 # Determine target directory (used for skip check below)
-                if prog_name in BURROWS_PROGRAMS:
-                    target_dir = "Burrows"
-                elif prog_name in GAME_PROGRAMS:
+                if prog_name in GAME_PROGRAMS:
                     target_dir = "games"
                 else:
                     target_dir = "bin"
@@ -1340,9 +1339,7 @@ def main():
 
                 with open(fpath, 'rb') as f:
                     data = f.read()
-                if prog_name in BURROWS_PROGRAMS:
-                    added = fs.add_file(prog_name, data, directory="Burrows")
-                elif prog_name in GAME_PROGRAMS:
+                if prog_name in GAME_PROGRAMS:
                     added = fs.add_file(prog_name, data, directory="games")
                 else:
                     added = fs.add_file(prog_name, data, directory="bin")
@@ -1375,7 +1372,7 @@ def main():
         fs.cleanup_stale_subdir_entries(
             "games", managed_names, expected_programs["games"])
         fs.cleanup_stale_subdir_entries(
-            "Burrows", managed_names, expected_programs["Burrows"])
+            "samples", {"hello_burrows.asm", "notify.asm"}, set())
 
     # Sample sources: everything else in samples/ is a text file, except
     # .bat scripts, which the shell types as batch so they are easy to find.
@@ -1409,7 +1406,7 @@ def main():
         tombstones = {t for t in tombstones if t in existing_bins}
 
     # Persist mtime cache for next run
-    _save_cache(new_cache, tombstones)
+    _save_cache(cache_path, new_cache, tombstones)
     if skipped:
         print(f"  ({skipped} unchanged binaries skipped — incremental mode)")
     if tombstoned_now:

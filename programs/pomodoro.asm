@@ -107,10 +107,6 @@ start:
         int 0x80
 
         ; Notify
-        mov eax, SYS_NOTIFY
-        mov ebx, notify_msg
-        mov edx, 0x0E
-        int 0x80
 
         xor ebx, ebx
         mov eax, SYS_EXIT

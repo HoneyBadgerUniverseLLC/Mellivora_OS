@@ -19,7 +19,7 @@ assembly program, compile C code, and automate tasks with scripts.
 9. [Writing and Compiling C Programs](#writing-and-compiling-c-programs)
 10. [Batch Scripting](#batch-scripting)
 11. [Networking](#networking)
-12. [The Burrows Desktop](#the-burrows-desktop)
+12. [Standalone graphics](#standalone-graphics)
 13. [Customizing Your Environment](#customizing-your-environment)
 14. [Next Steps](#next-steps)
 
@@ -622,87 +622,11 @@ TCP/UDP clients and servers using the `lib/net.inc` library.
 
 ---
 
-## The Burrows Desktop
+## Standalone graphics
 
-Mellivora includes a graphical desktop environment called Burrows. It follows the
-Windows 2000 visual language: a teal desktop, grey 3-D chrome, a gradient title bar,
-a Start menu with fly-out submenus, a taskbar with a notification tray, and
-desktop icons that behave like shortcuts.
-
-### Launching the Desktop
-
-```text
-Lair:/> burrows
-```
-
-The screen switches to 1024×768 graphical mode. You'll see the desktop icons, a
-taskbar at the bottom, and the **Start** button.
-
-### Using the Desktop
-
-- **Click Start** to open the Start menu. **Programs**, **Documents** and
-  **Settings** open fly-out submenus; **Run...** opens the launcher, **Help**
-  shows About, and **Shut Down...** returns to the text shell.
-- **Double-click a desktop icon** to launch it. A single click selects it.
-- **Click a window's title bar** to focus it and **drag** it to move it.
-- **Double-click the title bar** to maximize or restore the window.
-- **Drag any window edge or corner** to resize it.
-- **Minimize**, **maximize/restore** and **close** buttons sit at the right of
-  every title bar.
-- **Click a taskbar button** to bring its window to front, or click it again to
-  minimize.
-- **Click the tray clock** to open the Date/Time dialog.
-- **Right-click the desktop** for Open, Refresh, Properties and Exit commands.
-
-### Keyboard shortcuts
-
-| Keys | Action |
-| --- | --- |
-| `F1` | Open the launcher |
-| `F2` | Open a terminal |
-| `F3` | Notification centre |
-| `Alt+Tab` | Cycle windows |
-| `Alt+Up` / `Alt+Down` | Maximize / restore the focused window |
-| `Alt+Left` / `Alt+Right` | Tile the focused window |
-| `Alt+F4` | Close the focused window |
-| `Ctrl+Alt+1..4` | Switch virtual desktop |
-| `Up` / `Down` / `Left` / `Right` | Navigate the Start menu |
-| `ESC` | Close a menu, then leave Burrows |
-
-### Built-in Desktop Applications
-
-| App | Description |
-| --- | --- |
-| About | Shows OS version information |
-| Clock | Displays the current time |
-| Settings | Change the desktop theme |
-| BCalc (bcalc) | GUI calculator |
-| BEdit (bedit) | Graphical text editor |
-| BHive (bhive) | Browse and manage files |
-| BForager (bforager) | GUI web browser |
-| BPaint (bpaint) | Pixel art drawing tool |
-| BSysMon (bsysmon) | Real-time CPU and memory stats |
-| BTerm (bterm) | Terminal emulator inside the desktop |
-
-### Changing Themes
-
-Open **Start → Settings → Control Panel** (or run `bsysmon` and use its theme
-button) to switch between four themes:
-
-- **Win2000** — Default: teal desktop, grey chrome, navy gradient title bars
-- **Dark** — Dark mode with green accents
-- **Light** — Light background theme
-- **Amber** — Retro CRT amber-on-brown
-
-The same dialog switches the wallpaper between the theme gradient and a flat
-fill. The choice is written to `burrows.cfg` and survives a reboot.
-
-### Exiting the Desktop
-
-Choose **Start → Shut Down...**, press **ESC** with no menu open, or close every
-window to return to the text-mode shell.
-
----
+Mellivora's primary interface is the command line. Run individual VBE
+graphics applications directly from the shell (for example, `plasma` or
+`periodic`). Burrows is archived in `Experiment/Burrows/` and is not built.
 
 ## Customizing Your Environment
 
@@ -779,7 +703,7 @@ Ideas for your own programs:
 
 - A text adventure game
 - A network chat client (use `lib/net.inc`)
-- A GUI drawing program (use `lib/gui.inc`)
+- A standalone graphics drawing program (use `lib/vbe.inc`)
 - A file encryption tool (XOR cipher)
 - A math quiz game
 - A clock that updates in real-time

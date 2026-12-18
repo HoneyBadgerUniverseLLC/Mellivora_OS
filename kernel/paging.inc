@@ -304,6 +304,7 @@ paging_init:
 ;   [ESP+12] EFLAGS
 ;---------------------------------------
 isr_page_fault:
+        IRQ_FLAT_DATA_SEGS
         ; Save the entire interrupted register set. Every exit below either
         ; resumes the faulting instruction, which needs its registers exactly
         ; as they were, or abandons the task. The helpers on these paths
@@ -501,121 +502,24 @@ isr_page_fault:
         jmp  .pf_kernel_fault
 
 .pf_demand_oom:
-        popad
-        jmp  .pf_show_error
-
 .pf_oom:
-        ; Out of memory — fall through to crash handler
-        popad
-        jmp  .pf_show_error
-
 .pf_kernel_fault:
-        popad
-
-        ; A user-mode fault is an application problem, never a system problem.
-        ; Report it in one line and reap only that task; the desktop and the
-        ; shell both keep running. Supervisor faults fall through to the full
-        ; register dump because nothing can be trusted afterwards.
+        ; The four saved scratch words and pushad frame still precede the
+        ; CPU frame. No unwind is required: both paths abandon this stack.
         test dword [pf_errcode], 0x04
-        jz   .pf_show_error
-
-        cmp  byte [gui_desktop_active], 1
-        je   .pf_gui_recover
-
+        jz   .pf_fatal
         call pf_report_task_fault
         mov  esp, KERNEL_STACK
         call fault_kill_current_task
         sti
         jmp  shell_main
-
-.pf_gui_recover:
-        mov  eax, [pf_eip]
-        mov  [exc_eip], eax
-        call gui_fault_recover
-
-.pf_show_error:
-        pushad
-
-        ; If in GUI or VBE mode, restore text so the error is visible
-        cmp byte [gui_desktop_active], 0
-        je .pf_check_vbe
-        mov byte [gui_desktop_active], 0
-        call vbe_restore_text
-        jmp .pf_text_ok
-.pf_check_vbe:
-        cmp byte [vbe_active], 0
-        je .pf_text_ok
-        call vbe_restore_text
-.pf_text_ok:
-
-        call vga_set_error
-
-        mov esi, msg_pf
-        call vga_print
-        mov esi, msg_pf_addr
-        call vga_print
-        mov eax, [pf_addr]
-        call vga_print_hex
-        mov esi, msg_pf_eip
-        call vga_print
-        mov eax, [pf_eip]
-        call vga_print_hex
-        mov esi, msg_pf_err
-        call vga_print
-        mov eax, [pf_errcode]
-        call vga_print_hex
-        mov al, 0x0A
-        call vga_putchar
-
-        ; v3.0: Parse error code bits and print human-readable cause
-        ; Bit 0: 0 = page not present, 1 = protection violation
-        ; Bit 1: 0 = read access, 1 = write access
-        ; Bit 2: 0 = supervisor mode, 1 = user mode
-        mov esi, msg_pf_cause
-        call vga_print
-
-        test dword [pf_errcode], 0x01
-        jnz .pf_present
-        mov esi, msg_pf_not_present
-        call vga_print
-        jmp .pf_check_rw
-.pf_present:
-        mov esi, msg_pf_protection
-        call vga_print
-
-.pf_check_rw:
-        test dword [pf_errcode], 0x02
-        jnz .pf_write
-        mov esi, msg_pf_read
-        call vga_print
-        jmp .pf_check_mode
-.pf_write:
-        mov esi, msg_pf_write_acc
-        call vga_print
-
-.pf_check_mode:
-        test dword [pf_errcode], 0x04
-        jnz .pf_user
-        mov esi, msg_pf_supervisor
-        call vga_print
-        jmp .pf_cause_done
-.pf_user:
-        mov esi, msg_pf_usermode
-        call vga_print
-
-.pf_cause_done:
-        mov al, 0x0A
-        call vga_putchar
-
-        call vga_reset_color
-        popad
-
-        ; Remove error code from stack and recover to the shell. Supervisor
-        ; faults leave no trustworthy state, so the session restarts.
-        add esp, 4              ; pop error code
-        mov esp, KERNEL_STACK
-        sti
-        jmp shell_main
+.pf_fatal:
+        mov eax, [esp + 52]         ; EIP
+        movzx ebx, word [esp + 56]  ; CS
+        mov ecx, [esp + 48]         ; error code
+        mov edx, [pf_addr]          ; CR2 captured on entry
+        mov esi, recovery_kind_page
+        jmp recovery_fatal_stop
 
 ;---------------------------------------
 ; paging_map_phys_user - let ring 3 reach a kernel-owned physical buffer

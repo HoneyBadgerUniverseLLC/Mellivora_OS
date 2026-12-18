@@ -138,10 +138,6 @@ start:
         mov eax, SYS_PRINT
         mov ebx, msg_done
         int 0x80
-        mov eax, SYS_NOTIFY
-        mov ebx, notify_msg
-        mov edx, 0x4E
-        int 0x80
         xor ebx, ebx
         jmp exit_app
 

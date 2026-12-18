@@ -324,33 +324,9 @@ error, `2` for usage error, `>2` for tool-specific failures.
 
 ---
 
-## 6. Burrows GUI Conventions
+## 6. Standalone graphics
 
-Burrows apps use `lib/gui.inc` and run inside windows on the desktop
-compositor.
-
-### 6.1 Required includes
-
-```nasm
-%include "syscalls.inc"
-%include "lib/gui.inc"
-%include "lib/widgets.inc"   ; if using buttons/textboxes/etc.
-```
-
-### 6.2 Lifecycle
-
-1. Create window with `gui_create_window`.
-2. Event loop using `gui_poll_event`; handle close events.
-3. Always call `gui_destroy_window` before `SYS_EXIT`.
-
-### 6.3 Conventional window sizes
-
-* Tiny dialog: 320 × 200
-* Small tool: 480 × 360
-* Standard app: 640 × 480 or 800 × 600
-* Full-canvas (paint, browser): 800 × 600
-
-Do not exceed 960 × 720 (leave room for taskbar).
+Use the VBE conventions in section 4. Burrows windowing and its libraries are archived and are not supported by Mellivora 16.
 
 ---
 

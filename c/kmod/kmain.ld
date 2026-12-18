@@ -13,7 +13,8 @@
  * emitted nothing would leave whatever the previous image left in memory.
  */
 OUTPUT_FORMAT(elf32-i386)
-ENTRY(cmod_init)
+/* A flat blob exports a header; its init pointer is the actual entry. */
+ENTRY(cmod_export)
 
 SECTIONS
 {
@@ -41,3 +42,7 @@ SECTIONS
         *(.eh_frame .eh_frame_hdr)
     }
 }
+
+/* An aligned section can otherwise advance past cmod_addr. A raw binary
+ * omits leading gaps, making every absolute pointer wrong when incbinned. */
+ASSERT(ADDR(.text) == cmod_addr, "C module link base differs from load slot")

@@ -1,7 +1,6 @@
 ;=======================================================================
-; vbe.inc - Burrows Desktop Environment (VBE/Bochs Framebuffer Driver)
+; vbe.inc - VBE/Bochs Framebuffer Driver
 ;
-; Burrows is the graphical desktop environment for Mellivora OS.
 ; Uses the Bochs VBE extensions (BGA) available in QEMU/Bochs to set
 ; a high-resolution linear framebuffer mode from protected mode —
 ; no real-mode INT 10h needed.
@@ -10,9 +9,7 @@
 ; 0xFD000000 on QEMU).  We identity-map the first 8 MB of framebuffer
 ; via the paging subsystem so pixel writes go directly to VRAM.
 ;
-; A shell command `gui` enters the Burrows desktop that draws colour
-; bars, a mouse cursor, and waits for a keypress before switching back
-; to VGA text mode.
+; Standalone graphics programs use SYS_FRAMEBUF and return to text mode.
 ;
 ; SYS_FRAMEBUF (37): EBX=0 get info (ret EAX=shadow_buf,EBX=w,ECX=h,EDX=bpp)
 ;                     EBX=1 set mode  ECX=width EDX=height ESI=bpp
@@ -896,21 +893,8 @@ sys_framebuf:
 ; Returns EAX = buffer pointer, or -1 on failure
 ;---------------------------------------
 .fb_surfbuf:
-        push ebx
-        mov ebx, ecx            ; ipc_find_surface expects id in EBX
-        call ipc_find_surface   ; ESI <- pointer to surface entry (0 on fail)
-        test esi, esi
-        jz .fbs_fail
-        mov eax, [esi + SURF_BUF_PTR]
-        pop ebx
+        mov eax, -1
         iretd
-.fbs_fail:
-        pop ebx
-        xor eax, eax
-        dec eax                 ; EAX = -1
-        iretd
-
-
 
 ;---------------------------------------
 ; cmd_gui_demo - Shell command `gui`:

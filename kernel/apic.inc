@@ -310,6 +310,7 @@ apic_page_table: times 1024 dd 0
 
 ; A spurious local-APIC interrupt: nothing to acknowledge, nothing to do.
 irq_spurious:
+        IRQ_FLAT_DATA_SEGS
         iretd
 
 ;-----------------------------------------------------------------------

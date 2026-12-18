@@ -169,7 +169,6 @@ table:
         E n_tag,      d_tag
         E n_histgrep, d_histgrep
         E n_mkprog,   d_mkprog
-        E n_bnotify,  d_bnotify
         E n_plasma,   d_plasma
         E n_nim,      d_nim
         E n_morse,    d_morse
@@ -201,7 +200,6 @@ n_pkginfo:  db 'pkginfo', 0
 n_tag:      db 'tag', 0
 n_histgrep: db 'histgrep', 0
 n_mkprog:   db 'mkprog', 0
-n_bnotify:  db 'bnotify', 0
 n_plasma:   db 'plasma', 0
 n_nim:      db 'nim', 0
 n_morse:    db 'morse', 0
@@ -232,7 +230,6 @@ d_pkginfo:  db 'OS / version / RAM banner; paste in bug reports', 0
 d_tag:      db 'Tag files & search by tag (tag add file kw)', 0
 d_histgrep: db 'Search command history (histgrep pat)', 0
 d_mkprog:   db 'Create a new asm program skeleton (mkprog name)', 0
-d_bnotify:  db 'Send Burrows desktop notification (bnotify msg)', 0
 d_plasma:   db 'Animated text-mode plasma demo (any key quits)', 0
 d_nim:      db 'Single-pile Nim with optimal AI', 0
 d_morse:    db 'Convert text to Morse code & beep it (morse SOS)', 0

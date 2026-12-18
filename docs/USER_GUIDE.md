@@ -7,14 +7,14 @@ HB Lair shell commands, file management and application workflows.
 
 Mellivora/OS is a small independent 32-bit x86 computer environment. You
 can explore an unfamiliar operating system, keep simple text files, try
-command-line utilities, write programs and experiment with the Burrows
-desktop. It is not a Windows/Linux replacement: existing desktop
+command-line utilities, write programs and explore standalone graphics.
+Mellivora 16 is shell-first: Burrows is archived, not shipped. Existing desktop
 applications do not run automatically, and physical installation is not
 yet qualified. A disposable virtual machine is the best place to start.
 
 ### Start without changing your computer
 
-1. Visit the [15.2.0 release](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0)
+1. Visit the [release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases)
    and check which artifacts and checksums are currently available.
    If there is a Live ISO, match its checksum and attach it as a virtual
    CD in a fresh BIOS-compatible x86 VM. Select **Try**, not Install.
@@ -40,7 +40,7 @@ yet qualified. A disposable virtual machine is the best place to start.
 | Write a note | `edit todo.txt` |
 | Find files and organize projects | `cd`, `dir -l`, `copy`, `ren` |
 | Learn assembly, BASIC or C | Look in /samples; follow the programming guide |
-| Explore graphics | `burrows` (experimental) |
+| Explore graphics | `colors` or other standalone graphics applications |
 | Take a break | `snake`; see the `/games` directory |
 | Understand the machine | `ver`, `mem`, `df`, `disk` |
 
@@ -69,15 +69,14 @@ Enter `cd /samples` then `dir` to find examples. `cd /` returns to
 the root. Run `hello` to try a bundled program and `snake` for a game
 (where present in your image). Esc exits most interactive programs.
 The [tutorial](TUTORIAL.md) walks through a first assembly program, C
-compilation, scripts and the desktop. The [programming guide](PROGRAMMING_GUIDE.md)
+compilation and scripts. The [programming guide](PROGRAMMING_GUIDE.md)
 explains the native development environment.
 
-To explore Burrows, type `burrows`. Try the Start menu, file browser
-or terminal; F1 opens the launcher, F2 the terminal, Alt+F4 closes the
-focused window and Esc leaves the desktop once menus are closed.
-Available applications depend on the build. Save first; Burrows is
-still experimental. The example desktop and utilities are not promises
-of compatibility with existing desktop operating systems.
+Use standalone graphics and games directly from the shell. The Burrows
+desktop is an archived experiment, not included in version 16. See
+the [release notes](release-16/RELEASE-NOTES.md) for storage changes:
+new unencrypted installs use HBFS v4; your existing v3 disk is not
+automatically converted. Keep a backup and use a separate VM drive.
 
 ### If something goes wrong
 
@@ -93,8 +92,6 @@ of compatibility with existing desktop operating systems.
 
 For an overview of internals use the [technical guide](TECHNICAL_REFERENCE.md).
 The rest of this document is the detailed shell and application reference.
-
----
 
 ---
 
@@ -166,8 +163,8 @@ Mellivora organizes files into subdirectories:
 /
 ├── bin/          Generated utility programs (edit, grep, sort, tcc, sed, awk, top, tar, ...)
 ├── games/         Games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
-├── Burrows/       Generated GUI applications (bedit, bforager, bhive, bterm, bsheet, ...)
-├── samples/       46 source files (2 NASM, 19 C, 11 Perl, 6 BASIC, 8 batch)
+├── apps/          Package registration links
+├── samples/       44 source files (19 C, 11 Perl, 6 BASIC, 8 batch)
 ├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
 └── script.bat      Example batch script
 ```
@@ -564,7 +561,7 @@ Batch scripts can use:
 ## Programs
 
 Mellivora ships with 264 assembly sources and generated user-space programs organized
-in `/bin`, `/games`, and `/Burrows`. The exact generated file list can change as apps
+in `/bin` and `/games`. The exact generated file list can change as apps
 are added; use `dir` in each directory for the current image contents.
 
 ### Games (in /games)
@@ -760,43 +757,11 @@ Lair:/> tcc myprogram.c
 
 ---
 
-## The Burrows Desktop
+## Standalone graphics
 
-`burrows` leaves the text shell for a 1024x768 graphical desktop. Every application
-runs as its own scheduler task, so a hung or faulting app is contained instead of
-taking the desktop with it.
-
-| Key | Action |
-| --- | --- |
-| `F1` | Launcher (searchable app list; also has Exit Desktop) |
-| `F2` | Terminal |
-| `Alt+Tab` | Cycle windows with a switcher overlay |
-| `Alt+Left` / `Alt+Right` | Tile the focused window left / right |
-| `Alt+Up` / `Alt+Down` | Maximize / restore |
-| `Alt+F4` | Close the focused window |
-| `Ctrl+Alt+1` … `Ctrl+Alt+4` | Switch workspace |
-| `F3` | Notification centre |
-| `Up` / `Down` / `Left` / `Right` | Navigate the Start menu |
-| `Ctrl+C` | Abort back to the text shell |
-
-The shell follows the Windows 2000 layout. **Start → Programs** lists every GUI
-application; **Start → Documents** and **Start → Settings → Control Panel /
-Date/Time** open fly-out submenus. Clicking the tray clock opens the Date/Time
-dialog, and right-clicking the desktop offers Open, Refresh, Properties and Exit.
-
-Mouse operations:
-
-- Double-click a desktop icon to launch it.
-- Drag a title bar to move a window; double-click it to maximize or restore.
-- Drag any window edge or corner to resize.
-- Click a taskbar button to raise its window, or again to minimize it.
-
-Settings (Start → Settings → Control Panel, or launcher → Settings) offers four
-colour themes and switches the wallpaper between a gradient and a flat fill; both
-are saved to `burrows.cfg` and reloaded on the next boot. Press `1`-`4` for a theme
-or `5` to toggle the wallpaper, or click.
-
----
+Mellivora's primary interface is the command line. Run individual VBE
+graphics applications directly from the shell (for example, `plasma` or
+`periodic`). Burrows is archived in `Experiment/Burrows/` and is not built.
 
 ## Tips & Tricks
 

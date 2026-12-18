@@ -777,6 +777,42 @@ USER_CS             equ 0x1B    ; 0x18 | RPL 3
 USER_DS             equ 0x23    ; 0x20 | RPL 3
 TSS_SEL             equ 0x28
 
+; Flat 32-bit ABI: DS/ES/FS/GS must be valid both in ring 0 and ring 3.
+; On a real CPU IRET to ring 3 clears selectors that still reference DPL0.
+; Using the flat DPL3 descriptor is safe in ring 0: page permissions use CPL.
+; Normalize on every interrupt entry too, because user code may load null
+; data selectors or set DF. Preserve the original interrupt frame and GPRs.
+%macro FLAT_DATA_SEGS 0
+        push eax
+        mov ax, USER_DS
+        mov ds, ax
+        mov es, ax
+        mov fs, ax
+        mov gs, ax
+        pop eax
+        cld
+%endmacro
+
+; APs boot with a private three-entry GDT and a kernel-only GS base.
+; Interrupts on those CPUs must not load the BSP's ring-3 selector (0x23):
+; that selector is outside the AP GDT, raising #GP during interrupt entry.
+; A ring-3 task cannot load the DPL0 flat data selector, so DS=0x10 is
+; sufficient to distinguish an already-normalized kernel context here.
+%macro IRQ_FLAT_DATA_SEGS 0
+        push eax
+        mov ax, ds
+        cmp ax, 0x10
+        je %%kernel_context
+        mov ax, USER_DS
+        mov ds, ax
+        mov es, ax
+        mov fs, ax
+        mov gs, ax
+%%kernel_context:
+        pop eax
+        cld
+%endmacro
+
 ; Program exit trampoline
 PROGRAM_EXIT_ADDR   equ PROGRAM_BASE + PROGRAM_MAX_SIZE - 16
 
@@ -916,7 +952,6 @@ kernel_entry:
         mov eax, 999
         call driver_init_phase
         LOGBOOT LOG_INFO, log_devices
-        call burrows_init
         call gdbstub_init
 
         ; Drain any stale bytes from the 8042 output buffer so that
@@ -1128,6 +1163,7 @@ kernel_entry:
 %include "kernel/comp.inc"
 %include "kernel/filesearch.inc"
 %include "kernel/isr.inc"
+%include "kernel/recovery.inc"
 %include "kernel/ipc.inc"
 %include "kernel/net.inc"
 %include "kernel/paging.inc"
@@ -1152,9 +1188,7 @@ kernel_entry:
 %include "kernel/e1000.inc"
 %include "kernel/virtio.inc"
 %include "kernel/usb.inc"
-%include "kernel/burrows.inc"
 %include "kernel/gdbstub.inc"
-%include "kernel/screensaver.inc"
 %include "kernel/shell.inc"
 %include "kernel/util.inc"
 %include "kernel/utf8.inc"
