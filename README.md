@@ -27,5 +27,4 @@ The source tree provides 210 syscalls, 133 built-in shell commands,
 Source history: v1.0 → v16.0.0. Previous published version:
 [v15.2.0](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0).
 
-[GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain
-in effect; see [legacy license](LICENSE-MIT-LEGACY).
+Original Mellivora/OS code is [GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY). The independent TesseraGrid code and HB PILOT core retain the terms recorded in [universal app notices](c/prog/universal/NOTICE.md); bundled libsodium retains its [ISC license](c/crypto/libsodium/LICENSE).
