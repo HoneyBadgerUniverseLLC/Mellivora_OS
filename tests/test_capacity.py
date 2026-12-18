@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -27,23 +29,87 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_install as ti  # noqa: E402
 
-# (label, MiB, expectation): "refuse" | "install" | "install-oversize"
-# 18 MiB is the smallest disk the current payload fits on (17.4 MiB of
-# archive blocks + filesystem front matter); 23 MiB is a deliberately
-# irregular size.
-MATRIX = [
-    ("insufficient-17MiB", 17, "refuse"),
-    ("smallest-18MiB", 18, "install"),
-    ("irregular-23MiB", 23, "install"),
-    ("64MiB", 64, "install"),
-    ("128MiB", 128, "install"),
-    ("256MiB", 256, "install"),
-    ("512MiB", 512, "install"),
-    ("768MiB", 768, "install"),
-    ("1GiB", 1024, "install"),
-    ("2GiB", 2048, "install"),
-    ("over-ceiling-2050MiB", 2050, "install-oversize"),
-]
+# Use the image builder's independently maintained geometry constants, not
+# the installer verdict, to calculate the payload boundary. Every file uses
+# at least one whole allocation block; directories use fixed-size runs.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from populate import (BLOCK_SIZE, HBFS_DATA_START, HBFS_JOURNAL_BLOCKS,
+                      HBFS_SUBDIR_BLOCKS, SECTORS_PER_BLOCK, SECTOR_SIZE)
+
+MIB = 1024 * 1024
+FIXED_SIZES = (17, 18, 23, 64, 128, 256, 512, 768, 1024, 2048, 2050)
+
+
+def required_bytes(archive: bytes) -> int:
+    """Determine the minimum disk bytes from the actual on-disc MVAR."""
+    if len(archive) < 12 or archive[:4] != b"MVAR":
+        raise AssertionError("invalid live archive header")
+    count = struct.unpack_from("<I", archive, 4)[0]
+    if not 0 < count <= 4096:
+        raise AssertionError("invalid live archive entry count")
+    pos = 12
+    blocks = HBFS_JOURNAL_BLOCKS
+    files = []
+    for _ in range(count):
+        if pos + 16 > len(archive):
+            raise AssertionError("truncated live archive entry")
+        parent, name, kind, reserved, size, unused, offset = struct.unpack_from(
+            "<BBBBIII", archive, pos)
+        pos += 16
+        end = pos + parent + name + 2
+        if (end > len(archive) or not parent or not name
+                or archive[pos + parent] != 0 or archive[end - 1] != 0):
+            raise AssertionError("invalid live archive entry strings")
+        if reserved or unused:
+            raise AssertionError("nonzero live archive reserved field")
+        pos = end
+        if kind == 0:
+            if size or offset:
+                raise AssertionError("directory has file data")
+            blocks += HBFS_SUBDIR_BLOCKS
+        elif kind == 1:
+            if offset > len(archive) or size > len(archive) - offset:
+                raise AssertionError("live archive file data outside archive")
+            files.append((offset, size))
+            blocks += max(1, (size + BLOCK_SIZE - 1) // BLOCK_SIZE)
+        else:
+            raise AssertionError("unknown live archive entry type")
+    if not files or any(offset < pos for offset, _ in files):
+        raise AssertionError("live archive payload overlaps manifest or is empty")
+    # The installer also enforces a small minimum data area, including journal.
+    minimum = HBFS_DATA_START + HBFS_JOURNAL_BLOCKS * SECTORS_PER_BLOCK + 256
+    required = HBFS_DATA_START + blocks * SECTORS_PER_BLOCK
+    return max(minimum, required) * SECTOR_SIZE
+
+
+def capacity_matrix(iso: Path, workdir: Path):
+    archive = workdir / "LIVE.ARC"
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso),
+                    "-extract", "/LIVE.ARC", str(archive)],
+                   check=True, capture_output=True)
+    required = required_bytes(archive.read_bytes())
+    smallest = (required + MIB - 1) // MIB
+    if not 1 < smallest <= 2048:
+        raise AssertionError(f"payload cannot be qualified at the 2 GiB ceiling: {required}")
+    print(f"  actual archive requires {required} bytes; "
+          f"smallest whole-MiB disk is {smallest} MiB")
+    sizes = sorted(set(FIXED_SIZES) | {smallest - 1, smallest})
+    matrix = []
+    for size in sizes:
+        if size < smallest:
+            expectation = "refuse"
+        elif size == 2050:
+            expectation = "install-oversize"
+        else:
+            expectation = "install"
+        if size == smallest - 1:
+            label = f"insufficient-{size}MiB"
+        elif size == smallest:
+            label = f"smallest-{size}MiB"
+        else:
+            label = f"{size}MiB"
+        matrix.append((label, size, expectation))
+    return matrix
 
 
 def _install_and_boot(iso: Path, tmp: str, target: Path, expect_oversize: bool) -> None:
@@ -125,7 +191,10 @@ def main() -> int:
 
     workdir = Path(tempfile.mkdtemp(prefix="mellivora-capacity-"))
     try:
-        for label, size_mib, expectation in MATRIX:
+        matrix = capacity_matrix(iso, workdir)
+        if only is not None and only not in {size for _, size, _ in matrix}:
+            raise AssertionError(f"--only {only} does not select a capacity case")
+        for label, size_mib, expectation in matrix:
             if only is not None and size_mib != only:
                 continue
             run_one(iso, str(workdir), label, size_mib, expectation)

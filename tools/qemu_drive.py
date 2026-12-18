@@ -61,6 +61,8 @@ Options:
                       command, i.e. the guest powered the machine off. Used for
                       the ACPI shutdown and power-button cases, where a machine
                       that stays up is the failure
+  --expect-task-faults N  require exactly N contained user-mode page faults
+                      (all fatal kernel faults are still rejected)
   --allow-fault       do not fail on a CPU exception. A kernel that recovers
                       from a fault returns to the prompt, so an exception is a
                       failure by default; a case whose subject is the fault
@@ -371,10 +373,33 @@ def _after_last(text: str, needle: str) -> str:
     return "".join(lines[start + 1:])
 
 
-def unexpected_fault(transcript):
+def unexpected_fault(transcript, expect_contained=False):
     """Recognize unhandled faults in serial or VGA diagnostics."""
-    return re.search(r"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
-                     r"KERNEL PANIC|\[fault\] task killed", transcript, re.I)
+    pattern = r"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|KERNEL PANIC"
+    if not expect_contained:
+        pattern += r"|\[fault\] task killed"
+    return re.search(pattern, transcript, re.I)
+
+
+def contained_fault_error(serial, screen, expected):
+    """Require an exact count of complete contained-fault diagnostics.
+
+    COM1 and VGA may mirror the same events. VGA is a bounded view, so
+    prefer the serial count when it records them; a larger VGA count is
+    also evidence of additional faults rather than something to ignore.
+    """
+    marker = r"\[fault\] task killed"
+    complete = marker + r", eip=0x[0-9a-f]{8}\s+addr=0x[0-9a-f]{8}"
+    seen = []
+    for text in (serial, screen):
+        count = len(re.findall(marker, text, re.I))
+        if count != len(re.findall(complete, text, re.I)):
+            return "malformed contained task-fault diagnostic"
+        seen.append(count)
+    actual = max(seen)
+    if actual != expected:
+        return f"expected {expected} contained task faults, saw {actual}"
+    return None
 
 
 def main() -> int:
@@ -388,6 +413,11 @@ def main() -> int:
     expects = _opt_all(args, "--expect")
     rejects = _opt_all(args, "--reject")
     maxes = _opt_all(args, "--max")
+    expected_task_faults = _opt(args, "--expect-task-faults")
+    if expected_task_faults is not None:
+        if not expected_task_faults.isdigit() or "--allow-fault" in args:
+            raise SystemExit("--expect-task-faults requires a count and cannot be mixed with --allow-fault")
+        expected_task_faults = int(expected_task_faults)
     settle = float(_opt(args, "--settle", 0.0))
     thens = _opt_all(args, "--then")
     afters = _opt_all(args, "--after")
@@ -576,7 +606,11 @@ def main() -> int:
     # rule that forbids dying, and an --reject cannot undo this scan.
     faults = None
     if "--allow-fault" not in args:
-        faults = unexpected_fault(combined)
+        faults = unexpected_fault(combined, expected_task_faults is not None)
+        if expected_task_faults is not None:
+            fault_error = contained_fault_error(slog, screen, expected_task_faults)
+            if fault_error is not None and failure is None:
+                failure = fault_error
     missing = [e for e in expects if e not in expect_haystack]
     rejected = [r for r in rejects if r in combined]
     surplus = []

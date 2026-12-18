@@ -143,7 +143,10 @@ fi
 # still there for a one-off, but a profile is the thing to reach for.
 run_case() {
     local name="$1" cmd="$2" expect="$3" then="${4:-}" reject="${5:-CPU EXCEPTION}"
-    case_selected "$name" || return 0
+    if ! case_selected "$name"; then
+        CASE_ARGS=()
+        return 0
+    fi
     local mem="${6:-}" smp="${7:-}" cpu="${8:-}" wait_s="${9:-}" profile="${10:-}"
     local monitor="${11:-}" exit_wait="${12:-}" keys="${13:-}" wait_for="${14:-}"
     local after="${15:-}"
@@ -488,9 +491,22 @@ run_case "ELF32 program: header, segments, entry" \
 # carries; a read that resolves paths is the point - the first version of this
 # reached SYS_FREAD through a door that lost the current directory and returned
 # zeros, which a count of 0 for each file would have shown as a pass.
+# Derive the exact expected counts from the immutable host-side source
+# used by populate.py; never infer them from the guest's reported counts.
+wc_expected="$(cd "$ROOT" && python3 - <<'PYWC'
+from populate import TEXT_FILES
+rows = []
+for name in ("readme.txt", "notes.txt"):
+    data = TEXT_FILES[name].encode("ascii")
+    rows.append((data.count(b"\n"), len(data.split()), len(data)))
+total = tuple(sum(row[i] for row in rows) for i in range(3))
+print("|".join(f"{a:>7} {b:>7} {c:>7}".lstrip() + suffix
+               for (a, b, c), suffix in zip(rows + [total], ("", "", " total"))))
+PYWC
+)" || fail "cannot calculate expected document counts"
 run_case "ELF32 program: files counted" \
     $'elfwc /docs/readme.txt /docs/notes.txt' \
-    "67     400    2676|88     540    3737|155     940    6413 total" \
+    "$wc_expected" \
     "" "CPU EXCEPTION|elfwc:"
 # And the same file printed, numbered: getopt, argv, and a read loop over
 # something bigger than the buffer it reads in.
@@ -1129,10 +1145,15 @@ run_case "a loopback server answers a request" \
     "CPU EXCEPTION|PAGE FAULT|connection failed" "" "" "" 40
 run_case "VBE framebuffer + font"    "fonttest"              ""                   "" "CPU EXCEPTION|PAGE FAULT"
 run_case "sbrk heap growth"           "sbrk_test"             "SBRK_BIG_OK"        "" "CPU EXCEPTION|PAGE FAULT|Test FAILED"
+CASE_ARGS=(--expect-task-faults 1)
 run_case "user/kernel memory isolation" "memprot_test"        "MEMPROT_OK"         "" "CPU EXCEPTION|MEMPROT_FAIL"
+CASE_ARGS=(--expect-task-faults 2)
 run_case "mmap/mprotect/munmap"         "vmtest"                "VM_OK"              "" "CPU EXCEPTION|VMTEST_FAIL"
+CASE_ARGS=(--expect-task-faults 4)
 run_case "demand-zero + partial munmap"  "vmtest2"               "VM2_OK"             "" "CPU EXCEPTION|VMTEST2_FAIL"
+CASE_ARGS=(--expect-task-faults 3)
 run_case "file-backed mmap"              "vmtest3"               "VM3_OK"             "" "CPU EXCEPTION|VMTEST3_FAIL"
+CASE_ARGS=(--expect-task-faults 1)
 run_case "heap on the VMM"               "heaptest"              "HEAP_OK"            "" "CPU EXCEPTION|HEAPTEST_FAIL|PAGE FAULT"
 run_case "shared file mapping writes back" "vmtest4"             "VM4_OK"             "" "CPU EXCEPTION|VMTEST4_FAIL"
 run_case "shared mappings are coherent"   "vmtest5"               "VM5_OK"             "" "CPU EXCEPTION|VMTEST5_FAIL"
@@ -1174,12 +1195,16 @@ run_case "fault injection: OOM, disk, net" "dhcp" "FAULT_OK" "fault_inject_test"
 # vmtest2 asks for specific hints (256 MB and 320 MB), so it needs a guest whose
 # demand-zone base is below them: 192 MB is the smallest RAM above the identity
 # map and still leaves the historical hints valid.
+CASE_ARGS=(--expect-task-faults 2)
 run_case "high memory: fork + COW + munmap" "vmtest"            "VM_OK"              "" "CPU EXCEPTION|VMTEST_FAIL" 384
+CASE_ARGS=(--expect-task-faults 4)
 run_case "high memory: demand-zero pages"   "vmtest2"           "VM2_OK"             "" "CPU EXCEPTION|VMTEST2_FAIL" 192
 run_case "high memory: copy-on-write fork"  "cow_test"          "COW_OK"             "" "CPU EXCEPTION|COW_FAIL|PAGE FAULT" 384
+CASE_ARGS=(--expect-task-faults 1)
 run_case "high memory: heap workload"       "heaptest"          "HEAP_OK"            "" "CPU EXCEPTION|HEAPTEST_FAIL|PAGE FAULT" 384
 # The file paths read a block straight into a frame that may sit above the
 # identity map, so they exercise the handler's nested-fault path too.
+CASE_ARGS=(--expect-task-faults 3)
 run_case "high memory: file-backed mapping" "vmtest3"           "VM3_OK"             "" "CPU EXCEPTION|VMTEST3_FAIL" 384
 run_case "high memory: shared coherence"    "vmtest5"           "VM5_OK"             "" "CPU EXCEPTION|VMTEST5_FAIL" 384
 
