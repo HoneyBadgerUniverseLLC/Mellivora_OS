@@ -159,6 +159,24 @@ def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
     if not _boot_magic(target):
         raise AssertionError("installed disk has no boot signature")
 
+    # Independently compare the complete installed kernel with the actual
+    # optical payload, including the zero-filled final partial sector.
+    # The guest's own verification is necessary but not sufficient here.
+    with tempfile.TemporaryDirectory(prefix="kernel-compare-", dir=tmp) as work:
+        extracted = Path(work) / "KERNEL.BIN"
+        subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso),
+                        "-extract", "/KERNEL.BIN", str(extracted)],
+                       check=True, capture_output=True)
+        expected = extracted.read_bytes()
+        if not expected:
+            raise AssertionError("empty optical kernel")
+        padded = expected + bytes((-len(expected)) % 512)
+        with target.open("rb") as disk:
+            disk.seek(33 * 512)
+            installed = disk.read(len(padded))
+        if installed != padded:
+            raise AssertionError("installed kernel or final sector padding differs from ISO")
+
     # Boot the installed disk alone (no CD).
     qemu = find_qemu()
     machine = machine_args()

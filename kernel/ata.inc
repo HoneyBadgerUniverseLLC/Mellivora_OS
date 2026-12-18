@@ -672,6 +672,44 @@ ata_wait_ready_dev:
         ret
 
 ;-----------------------------------------------------------------------
+; ata_wait_drq - wait for the next PIO data phase, not merely !BSY.
+;   In: EBX = task-file base, EDX = selected device control port
+;   Out: CF set on timeout or device error; clear only for !BSY and DRQ.
+; Four alternate-status reads allow status to settle after a command or
+; the preceding sector. ERR and DF are meaningful once BSY has cleared.
+;-----------------------------------------------------------------------
+ata_wait_drq:
+        push ecx
+        push edx
+        in al, dx
+        in al, dx
+        in al, dx
+        in al, dx
+        mov ecx, 0x100000
+.poll:
+        mov dx, bx
+        add dx, ATA_OFF_CMD
+        in al, dx
+        test al, ATA_SR_BSY
+        jnz .again
+        test al, ATA_SR_ERR | 0x20
+        jnz .failed
+        test al, ATA_SR_DRQ
+        jnz .ready
+.again:
+        loop .poll
+.failed:
+        pop edx
+        pop ecx
+        stc
+        ret
+.ready:
+        pop edx
+        pop ecx
+        clc
+        ret
+
+;-----------------------------------------------------------------------
 ; ata_wait_complete - wait for a write data phase or flush to finish
 ;   In : EBX = DATA task-file base, EDX = control-register base
 ;   Out: CF=1 on timeout or device error, CF=0 when the command completed
@@ -808,14 +846,12 @@ ata_read_sectors_raw:
         mov edi, [.arl_dst]
 .read_loop:
         push ecx
-        call ata_wait_ready_dev
+        mov edx, [.arl_dev]
+        mov edx, [edx + ATA_DEV_CTL]
+        call ata_wait_drq
         jc .error
 
-        test al, ATA_SR_ERR
-        jnz .error
-        test al, ATA_SR_DRQ
-        jz .error
-
+        cld
         mov ecx, 256
         mov dx, bx                  ; DATA = base + 0
         rep insw
@@ -941,14 +977,12 @@ ata_write_sectors_raw:
         mov esi, [.awl_src]
 .write_loop:
         push ecx
-        call ata_wait_ready_dev
+        mov edx, [.awl_dev]
+        mov edx, [edx + ATA_DEV_CTL]
+        call ata_wait_drq
         jc .werror
 
-        test al, ATA_SR_ERR
-        jnz .werror
-        test al, ATA_SR_DRQ
-        jz .werror
-
+        cld
         mov ecx, 256
         mov dx, bx
         rep outsw
@@ -1020,6 +1054,19 @@ ata_read_sectors:
 
         mov eax, [esp + 28]            ; LBA
         mov ecx, [esp + 24]            ; count
+        test ecx, ecx
+        jz .ars_oob
+        cmp ecx, 0x7FFFFF              ; count * 512 must fit in 32 bits
+        ja .ars_oob
+        cmp dword [edi + ATA_DEV_TYPE], ATA_T_RAM
+        je .ars_count_ok
+        cmp ecx, 0xFFFF                ; nonzero LBA48 task-file count
+        ja .ars_oob
+.ars_count_ok:
+        mov edx, ecx
+        shl edx, 9
+        add edx, [esp + 0]             ; caller buffer end, exclusive
+        jc .ars_oob
         mov [.ars_lba], eax
         mov [.ars_cnt], ecx
         cmp dword [edi + ATA_DEV_CAP_HI], 0
@@ -1093,6 +1140,19 @@ ata_write_sectors:
 
         mov eax, [esp + 28]            ; LBA
         mov ecx, [esp + 24]            ; count
+        test ecx, ecx
+        jz .aws_oob
+        cmp ecx, 0x7FFFFF              ; count * 512 must fit in 32 bits
+        ja .aws_oob
+        cmp dword [edi + ATA_DEV_TYPE], ATA_T_RAM
+        je .aws_count_ok
+        cmp ecx, 0xFFFF                ; nonzero LBA48 task-file count
+        ja .aws_oob
+.aws_count_ok:
+        mov edx, ecx
+        shl edx, 9
+        add edx, [esp + 4]             ; caller buffer end, exclusive
+        jc .aws_oob
         mov [.aws_lba], eax
         mov [.aws_cnt], ecx
         cmp dword [edi + ATA_DEV_CAP_HI], 0

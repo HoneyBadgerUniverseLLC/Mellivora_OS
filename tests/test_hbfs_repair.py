@@ -70,12 +70,16 @@ def copy_disk(source: Path, dest: Path) -> None:
     shutil.copyfile(source, dest)
 
 
-def qemu_drive(image: Path, *commands: str, wait: int = 40) -> dict:
-    # A boot on a loaded host can take a while; the gate is about the volume,
-    # not about how quickly the machine gets to the shell.
+def qemu_drive(image: Path, *commands: str, wait: int = 40,
+               expect: tuple[str, ...] = ()) -> dict:
+    # Wait for the shell and the requested verdict; --wait alone does not
+    # poll. Killing a guest after a partial repair and retrying can turn a
+    # successful fix into a misleading CLEAN result on the second boot.
     args = [sys.executable, str(ROOT / "tools" / "qemu_drive.py"),
             str(image), *commands, "--wait", str(wait), "--timeout", "180",
-            "--json"]
+            "--require-shell-ready", "--json"]
+    for marker in expect:
+        args.extend(("--expect", marker))
     proc = subprocess.run(args, capture_output=True, text=True, timeout=900)
     try:
         result = json.loads(proc.stdout[proc.stdout.index("{"):])
@@ -109,14 +113,13 @@ def _verdict(text: str) -> str:
 
 
 def repair(image: Path, fix: bool = False) -> dict:
-    """One `repair` boot, parsed. A boot that produced no report is retried
-    once: the failure being tested is the filesystem's, not a slow guest."""
-    for attempt in (1, 2, 3):
-        result = qemu_drive(image, "repair fix" if fix else "repair")
-        text = result["text"]
-        match = REPORT.search(text.replace("\n", " "))
-        if match or attempt == 3:
-            break
+    """One boot and one repair verdict; never retry a possibly mutated image."""
+    result = qemu_drive(image, "repair fix" if fix else "repair",
+                        expect=("REPAIR_",))
+    text = result.get("text", "")
+    match = REPORT.search(text.replace("\n", " "))
+    if not result["ok"] or not match or _verdict(text) == "no verdict":
+        raise RuntimeError("repair did not complete: " + repr(result)[-2000:])
     counts = None
     if match:
         names = ("entries", "blocks", "leaks", "shared", "bad", "lost", "count")
@@ -176,7 +179,9 @@ class Image:
     def _write_superblock(self) -> None:
         if self.v4:
             import populate
-            populate.superblock_checksum(self.superblock)
+            # The checksum helper returns a value; it does not mutate the sector.
+            struct.pack_into("<I", self.superblock, populate.HBFS4_OFF_CHECKSUM,
+                             populate.superblock_checksum(self.superblock))
         self.f.seek(SUPERBLOCK_LBA * 512)
         self.f.write(self.superblock)
 
@@ -207,6 +212,17 @@ class Image:
     def write_entry(self, offset: int, data: bytes) -> None:
         self.f.seek(offset)
         self.f.write(data)
+        if self.v4:
+            # These cases inject semantic directory errors, not torn writes.
+            # Keep the enclosing directory run checksum valid so repair can
+            # detect the intended error after validating its checksum.
+            import populate
+            root_offset = ROOT_DIR_LBA * 512
+            self.f.seek(root_offset)
+            run = bytearray(self.f.read(ROOT_DIR_BLOCKS * 4096))
+            populate.stamp_run_checksum(run)
+            self.f.seek(root_offset)
+            self.f.write(run)
 
     def patch_entry(self, name: str, *, start=None, blocks=None, flags=None,
                     first_name_byte=None) -> bytes:
