@@ -4,6 +4,39 @@ This document is a comprehensive technical reference for the architecture, subsy
 and internals of Mellivora OS. It is intended for contributors, OS enthusiasts, and
 anyone who wants to understand how the system works under the hood.
 
+## Technical reading map and qualification boundaries
+
+This guide is for OS enthusiasts who want to reproduce the system, inspect
+the machine code or implement features. Start with the [user guide](USER_GUIDE.md)
+for operating the system. For a build, use [INSTALL.md](INSTALL.md);
+to write applications use [API reference](API_REFERENCE.md),
+[programming guide](PROGRAMMING_GUIDE.md) and [samples](SAMPLES.md).
+Machine-readable syscall definitions are in [syscalls.json](syscalls.json).
+The [live installer design](LIVE_INSTALL_DESIGN.md) separates RAM boot from
+disk installation; the [live media lifecycle](LIVE_ISO_LIFECYCLE.md) explains
+artifact immutability, the qualification gates and published hashes.
+
+At 15.2.0 HBFS v3 remains the default; v4 is optional. HBFS v5 is
+design work, not a released filesystem. Keep separate disposable virtual
+disks for format tests; never use a physical host disk for installer
+experiments. The [15.2.0 qualification record](release-15.2.0/QUALIFICATION.md)
+and [known issues](KNOWN_ISSUES.md) distinguish QEMU/UTM testing from
+physical hardware outcomes. Physical page faults and resets are
+unresolved. No physical install qualification is claimed. The
+[networking guide](NETWORKING_GUIDE.md) covers the network interfaces;
+there is no claim of modern browser availability.
+
+For debugging: reproduce in a known machine profile, preserve the exact
+disk/image and log, capture the boot stage, exception and register
+context where available, and run targeted regression checks against a
+copy. The source layout follows boot.asm, stage2.asm and kernel.asm,
+with kernel/ includes, c/ freestanding modules, programs/ userland,
+tests/ regression checks, and tools/ host build/packaging scripts.
+The remaining reference describes the subsystem contracts; don't infer
+implementation readiness from a design or roadmap alone.
+
+---
+
 ---
 
 ## Table of Contents
