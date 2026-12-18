@@ -10,7 +10,7 @@ Source history: v1.0 → v15.2.0. Latest published release: [v15.2.0](https://gi
 
 The current tree provides 210 syscalls, 133 built-in shell commands, 16 reusable `.inc` libraries and 44 source files in the sample collection.
 
-[Downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md) | [Technical reference](docs/TECHNICAL_REFERENCE.md) | [Known issues](docs/KNOWN_ISSUES.md)
+[Downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0) | [Start here: User guide](docs/USER_GUIDE.md) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md) | [Technical guide](docs/TECHNICAL_REFERENCE.md) | [Known issues](docs/KNOWN_ISSUES.md)
 
 Development tree: [HB PILOT and TesseraGrid native console applications](docs/UNIVERSAL_APPS.md).
 

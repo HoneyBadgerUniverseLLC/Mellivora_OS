@@ -1,7 +1,100 @@
 # Mellivora OS — User Guide
 
-Welcome to Mellivora OS! This guide covers everything you need to know to use the
-HB Lair shell, manage files, run programs, and get the most out of the system.
+Start here to explore Mellivora/OS safely, then use this guide to look up
+HB Lair shell commands, file management and application workflows.
+
+## A first session for a new user
+
+Mellivora/OS is a small independent 32-bit x86 computer environment. You
+can explore an unfamiliar operating system, keep simple text files, try
+command-line utilities, write programs and experiment with the Burrows
+desktop. It is not a Windows/Linux replacement: existing desktop
+applications do not run automatically, and physical installation is not
+yet qualified. A disposable virtual machine is the best place to start.
+
+### Start without changing your computer
+
+1. Visit the [15.2.0 release](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v15.2.0)
+   and check which artifacts and checksums are currently available.
+   If there is a Live ISO, match its checksum and attach it as a virtual
+   CD in a fresh BIOS-compatible x86 VM. Select **Try**, not Install.
+   Do not attach host drives or pass through real storage. If a built
+   image is unavailable, follow the [installation/build guide](INSTALL.md).
+2. For a source build on a supported host, install the documented NASM,
+   C compiler, Python, Make and QEMU prerequisites. From the source root,
+   run `make full` and `make run`. This creates and boots a virtual
+   disk image; keep it separate from any existing image containing work.
+3. On Apple Silicon use x86 **emulation**, not ARM virtualization; on an
+   Intel/AMD computer use the documented x86 VM setup. Do not use an
+   experimental physical install as a first session.
+4. At `Lair:/>`, type `ver` and `help`, one at a time with Enter.
+   If using a Live disc, the root filesystem is in RAM; work vanishes when
+   powered off unless separately saved. The ordinary ISO is an installer,
+   not a Live disc. See [live media details](INSTALL.md#the-live-disc).
+
+### Make yourself at home
+
+| I want to… | Use |
+| --- | --- |
+| See what is installed | `dir`, `help`, `which hello` |
+| Write a note | `edit todo.txt` |
+| Find files and organize projects | `cd`, `dir -l`, `copy`, `ren` |
+| Learn assembly, BASIC or C | Look in /samples; follow the programming guide |
+| Explore graphics | `burrows` (experimental) |
+| Take a break | `snake`; see the `/games` directory |
+| Understand the machine | `ver`, `mem`, `df`, `disk` |
+
+The prompt includes your current directory. Arrow Up recalls a command,
+Tab completes a filename, and Ctrl+C cancels or interrupts. Follow an
+application's own exit keys rather than interrupting a write.
+
+### Create a little notebook
+
+At the prompt, type `edit todo.txt`. Choose a new filename if that one
+already exists. Type your shopping list or experiment notes, press
+**Ctrl+S** to save, then **Ctrl+Q** or Esc to exit. At the prompt:
+
+    cat todo.txt
+    copy todo.txt todo-copy.txt
+    dir -l
+
+Read your copy with `cat todo-copy.txt`. Use a new destination so you
+do not lose existing work. A second file on the same disk is not an
+independent backup. Use the shell's shutdown command before copying its entire
+virtual disk image to a safe location. A Live session's RAM is volatile.
+
+### Explore and learn
+
+Enter `cd /samples` then `dir` to find examples. `cd /` returns to
+the root. Run `hello` to try a bundled program and `snake` for a game
+(where present in your image). Esc exits most interactive programs.
+The [tutorial](TUTORIAL.md) walks through a first assembly program, C
+compilation, scripts and the desktop. The [programming guide](PROGRAMMING_GUIDE.md)
+explains the native development environment.
+
+To explore Burrows, type `burrows`. Try the Start menu, file browser
+or terminal; F1 opens the launcher, F2 the terminal, Alt+F4 closes the
+focused window and Esc leaves the desktop once menus are closed.
+Available applications depend on the build. Save first; Burrows is
+still experimental. The example desktop and utilities are not promises
+of compatibility with existing desktop operating systems.
+
+### If something goes wrong
+
+- No boot: confirm BIOS boot and an x86 VM, not UEFI-only or an ARM guest.
+  Follow [installation troubleshooting](INSTALL.md).
+- No keyboard input: check VM focus, its emulated keyboard configuration
+  and the known issues. Do not change physical boot settings.
+- File not found: use `pwd` and `dir`; Live media is temporary.
+- Page fault or unexpected reset: preserve the virtual disk and record
+  the version, VM configuration and exact steps. See [known issues](KNOWN_ISSUES.md).
+- Never choose an installer target unless it is an expendable virtual disk
+  you have explicitly identified. Keep originals and snapshots.
+
+For an overview of internals use the [technical guide](TECHNICAL_REFERENCE.md).
+The rest of this document is the detailed shell and application reference.
+
+---
 
 ---
 

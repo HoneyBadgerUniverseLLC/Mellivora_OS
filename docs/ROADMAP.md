@@ -132,7 +132,7 @@ What the plan builds on, and must not regress:
 - ATA PIO and bus-master DMA, AHCI, virtio-blk, e1000 and rtl8139, AC'97 and SB16,
   PS/2 keyboard and pointer, VBE/BGA graphics, serial and PCI enumeration.
 - The Burrows compositor desktop with surface IPC, damage rectangles, clipboard,
-  file dialogs and notifications — see [burrows.inc](../Experiment/Burrows/kernel/burrows.inc).
+  file dialogs and notifications are historical; see [archived Burrows](../Experiment/Burrows/kernel/burrows.inc).
 - 210 syscalls, 133 shell built-ins, 286 NASM programs and 17 C program
   sources, an in-OS C compiler, `hbpkg`, and a C-built kernel module with a
   freestanding C runtime behind it.
@@ -1222,6 +1222,44 @@ earlier state including its settings.
 
 **Exit:** a new developer builds and installs a working application from the SDK
 alone, and a release ISO is reproducible from a clean checkout.
+
+## Future extension: native standards-based web browser
+
+This is a separately gated workstation goal beyond the original M0–M10
+Windows 2000-class baseline. A native Mellivora application should browse the
+public web using open standards, without a Linux host, proxy renderer or Internet
+Explorer compatibility layer. It must not block the current kernel, storage and
+real-hardware stability work.
+
+- **Foundation:** qualify the native TCP/IP stack, DNS, sockets, clocks and
+  HTTPS with maintained TLS and certificate/hostname validation. Fail closed on
+  invalid certificates. Establish process isolation, bounded resource use and
+  reliable recovery from application faults before accepting untrusted pages.
+- **First usable browser:** a native user-space browser with URL navigation,
+  HTML parsing, UTF-8, links, images, forms, history, keyboard navigation and
+  basic CSS layout. Use an honest Mellivora/OS user-agent; compatibility must
+  come from implementation, not disguising the operating system.
+- **Standards progression:** assess a maintainable, license-compatible engine
+  or incremental native implementation against HTML, CSS, DOM, URL and HTTP
+  standards. Add JavaScript, modern layout and web APIs only as their runtime,
+  security and portability prerequisites permit. Document unsupported features;
+  do not claim universal compatibility.
+- **Security and privacy:** default to no telemetry, isolate origins and
+  untrusted content, restrict filesystem and network privileges, bound downloads
+  and parser allocations, and keep third-party dependencies auditable and
+  updateable. Never silently bypass HTTPS or certificate errors.
+- **Qualification:** start with reproducible local HTTP/HTTPS fixtures,
+  malformed-input and certificate-failure cases, then run relevant Web Platform
+  Tests subsets. Record the exact versions, passing and failing cases, memory
+  use and limitations. Progress to read-only public website navigation only
+  after the security gates pass, and repeat on qualified physical x86 hardware.
+
+**Exit:** a native Mellivora browser completes a documented standards-test
+baseline and renders representative public websites over verified HTTPS,
+including text, links, images and forms. The browser survives malformed content
+and can be terminated or restarted without taking the OS down. Expand the
+baseline incrementally toward broader standards conformance; passing a subset
+does not establish full conformance.
 
 ## Out of scope
 
