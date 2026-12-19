@@ -494,7 +494,7 @@ msg_shutdown_bar: db "==========================================================
 msg_shutdown:   db "  Shutting down Mellivora OS...", 0x0A, 0
 msg_halt:       db "  System halted. You may power off now.", 0x0A, 0
 msg_shutdown_sync: db "  Syncing filesystem...", 0x0A, 0
-msg_shutdown_sync_failed: db "  WARNING: the sync reported an error; data may be lost", 0x0A, 0
+msg_shutdown_sync_failed: db "  SYNC_FAILED: action cancelled. Keep the disk attached. Run repair status.", 0x0A, 0
 msg_shutdown_done: db "  Filesystem synced. Powering off...", 0x0A, 0
 msg_reboot:     db "  Rebooting Mellivora OS...", 0x0A, 0
 msg_mb:         db " MB", 0x0A, 0

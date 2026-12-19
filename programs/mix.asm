@@ -29,31 +29,16 @@ start:
         mov edi, fname2
         call copy_token
 
-        ; Open audio channel
-        mov eax, SYS_AUDIO_OPEN
-        int 0x80
-        cmp eax, -1
-        je .no_audio
-        mov [chan_id], eax
-
-        ; Read and mix files chunk by chunk
-        ; For simplicity: read entire file1 and file2 into memory, mix, send
-        mov eax, SYS_FREAD
+        ; Bound both reads and accept canonical 44-byte stereo PCM headers.
         mov ebx, fname1
-        mov esi, buf1
-        mov ecx, WAV_HDR_SIZE + MIX_BUF_SIZE
-        int 0x80
-        cmp eax, -1
-        je .open_fail
+        mov edi, buf1
+        call read_wave
+        jc .open_fail
         mov [len1], eax
-
-        mov eax, SYS_FREAD
         mov ebx, fname2
-        mov esi, buf2
-        mov ecx, WAV_HDR_SIZE + MIX_BUF_SIZE
-        int 0x80
-        cmp eax, -1
-        je .open_fail
+        mov edi, buf2
+        call read_wave
+        jc .open_fail
         mov [len2], eax
 
         ; Mix: for each 16-bit sample pair, add and clamp
@@ -97,19 +82,39 @@ start:
         jmp .mix_loop
 .mix_done:
 
-        ; Send mixed PCM to audio channel
-        mov eax, SYS_AUDIO_WRITE
-        mov ebx, [chan_id]
-        mov esi, mix_out
-        mov ecx, [mix_samples]
-        shl ecx, 1             ; bytes = samples * 2
+        mov eax, SYS_AUDIO_STATUS
         int 0x80
-
-        ; Close channel
+        test ebx, ebx
+        jz .ac97
+        mov eax, SYS_AUDIO_PLAY
+        mov ebx, mix_out
+        mov ecx, [mix_samples]
+        shl ecx, 1
+        mov edx, 44100 | (7 << 16)
+        int 0x80
+        test eax, eax
+        jnz .no_audio
+        jmp .played
+.ac97:
+        mov eax, SYS_AUDIO_OPEN
+        int 0x80
+        test eax, eax
+        js .no_audio
+        mov [chan_id], eax
+        mov ebx, eax
+        mov eax, SYS_AUDIO_WRITE
+        mov ecx, mix_out
+        mov edx, [mix_samples]
+        shl edx, 1
+        int 0x80
+        push eax
         mov eax, SYS_AUDIO_CLOSE_CHAN
         mov ebx, [chan_id]
         int 0x80
-
+        pop eax
+        test eax, eax
+        jle .no_audio
+.played:
         ; Done
         mov eax, SYS_PRINT
         mov ebx, msg_done
@@ -139,6 +144,72 @@ start:
         int 0x80
 
 ;---------------------------------------
+; Read a short clip without relying on whole-file reads.
+read_wave:
+        push edi
+        xor ecx, ecx
+        mov eax, SYS_OPEN
+        int 0x80
+        pop edi
+        test eax, eax
+        js .bad
+        push edi
+        mov [fd], eax
+        mov [dest], edi
+        mov dword [used], 0
+.read:
+        mov ebx, [fd]
+        mov ecx, [dest]
+        add ecx, [used]
+        mov edx, WAV_HDR_SIZE + MIX_BUF_SIZE
+        sub edx, [used]
+        jz .close
+        mov eax, SYS_READ
+        int 0x80
+        test eax, eax
+        jz .close
+        js .failed
+        add [used], eax
+        jmp .read
+.failed:
+        mov dword [used], 0
+.close:
+        mov ebx, [fd]
+        push dword [used]
+        mov eax, SYS_CLOSE
+        int 0x80
+        pop eax
+        pop edi
+        cmp eax, WAV_HDR_SIZE + 4
+        jl .bad
+        cmp dword [edi], 'RIFF'
+        jne .bad
+        cmp dword [edi+8], 'WAVE'
+        jne .bad
+        cmp dword [edi+12], 'fmt '
+        jne .bad
+        cmp dword [edi+16], 16
+        jne .bad
+        cmp dword [edi+20], 0x20001
+        jne .bad
+        cmp dword [edi+24], 44100
+        jne .bad
+        cmp dword [edi+32], 0x100004
+        jne .bad
+        cmp dword [edi+36], 'data'
+        jne .bad
+        sub eax, WAV_HDR_SIZE
+        cmp eax, [edi+40]
+        jne .bad
+        test eax, 3
+        jnz .bad
+        add eax, WAV_HDR_SIZE
+        clc
+        ret
+.bad:
+        stc
+        ret
+
 ; copy_token: copy word from ESI to EDI (up to space/null)
 ;---------------------------------------
 copy_token:
@@ -149,7 +220,10 @@ copy_token:
         cmp al, ' '
         je .ct_done
         cmp al, 0
-        je .ct_done
+        jne .ct_store
+        dec esi
+        jmp .ct_done
+.ct_store:
         stosb
         dec ecx
         jnz .ct_loop
@@ -174,11 +248,14 @@ skip_spaces:
 msg_usage:     db "Usage: mix <file1.wav> <file2.wav>", 0x0A, 0
 msg_done:      db "Mix complete.", 0x0A, 0
 msg_no_audio:  db "Error: audio not available", 0x0A, 0
-msg_open_fail: db "Error: cannot open input file", 0x0A, 0
+msg_open_fail: db "Use short 44100 Hz stereo PCM16 WAV files (up to 65536 data bytes).", 0x0A, 0
 
 arg_buf:       times 256 db 0
 fname1:        times 128 db 0
 fname2:        times 128 db 0
+fd: dd 0
+dest: dd 0
+used: dd 0
 chan_id:       dd 0
 len1:          dd 0
 len2:          dd 0

@@ -183,10 +183,10 @@ start:
 .gen_loop:
         cmp edx, 25
         jl  .gen_pos
-        mov ax, 0x8001          ; -32767 (negative half-cycle)
+        mov ax, -2048           ; moderate demonstration level
         jmp .gen_store
 .gen_pos:
-        mov ax, 0x7FFF          ; +32767 (positive half-cycle)
+        mov ax, 2048
 .gen_store:
         stosw                   ; store word, advance EDI by 2
         inc edx
@@ -208,6 +208,7 @@ start:
         int 0x80
 
         ; Wait for playback to finish (poll state)
+        mov dword [pcm_polls], 20
 .wait_pcm:
         mov eax, SYS_SLEEP
         mov ebx, 10             ; 100 ms
@@ -215,7 +216,10 @@ start:
         mov eax, SYS_AUDIO_STATUS
         int 0x80
         cmp eax, 1              ; state 1 = playing
-        je .wait_pcm
+        jne .pcm_end
+        dec dword [pcm_polls]
+        jnz .wait_pcm
+.pcm_end:
 
         mov eax, SYS_AUDIO_STOP
         int 0x80
@@ -247,6 +251,7 @@ aud_sb16:    dd 0
 aud_pcm_buf: dd 0
 
 ; ---- Strings ----
+pcm_polls: dd 0
 msg_banner:
         db "===== Mellivora OS Audio Demo =====", 0x0A, 0x0A, 0
 msg_sb16_label:

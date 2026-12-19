@@ -4963,18 +4963,34 @@ hbfs_sync:
         jc .hs_failed
 
 .hs_flush:
-        mov dx, ATA_CMD
-        mov al, 0xE7                    ; FLUSH CACHE
+        ; RAM and absent volumes have no hardware cache. Use the mounted
+        ; channel and device for ATA, including a secondary IDE master.
+        cmp byte [ata_present], 0
+        je .hs_out
+        mov edi, [ata_cur_dev]
+        cmp edi, ATA_RAM_SLOT
+        je .hs_out
+        cmp edi, ATA_DEV_SLOTS
+        jae .hs_failed
+        imul edi, ATA_DEV_RECSIZE
+        add edi, ata_dev_table
+        cmp dword [edi + ATA_DEV_TYPE], ATA_T_ATA
+        jne .hs_failed
+        mov ebx, [edi + ATA_DEV_PORT]
+        mov dx, bx
+        add dx, ATA_OFF_DRIVE
+        mov al, [edi + ATA_DEV_LBA]
         out dx, al
-        mov ecx, 0xFFFFF
-.hs_wait:
-        in al, dx
-        test al, 0x80                   ; BSY?
-        jz .hs_done
-        dec ecx
-        jnz .hs_wait
-        jmp .hs_failed
-.hs_done:
+        mov edx, [edi + ATA_DEV_CTL]
+        call ata_wait_complete
+        jc .hs_failed
+        mov dx, bx
+        add dx, ATA_OFF_CMD
+        mov al, ATA_CMD_FLUSH
+        out dx, al
+        mov edx, [edi + ATA_DEV_CTL]
+        call ata_wait_complete
+        jc .hs_failed
         jmp .hs_out
 .hs_failed:
         mov dword [.hs_status], -1

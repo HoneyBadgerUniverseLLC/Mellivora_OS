@@ -1095,7 +1095,22 @@ acpi_power_button_dpc:
         call vga_print
         call serial_print
         call hbfs_sync
+        test eax, eax
+        jz .power_ready
+        call power_sync_refused
+        popad
+        ret
+.power_ready:
         call acpi_poweroff
+        popad
+        ret
+
+power_sync_refused:
+        pushad
+        mov esi, msg_shutdown_sync_failed
+        call serial_print
+        mov esi, msg_shutdown_sync_failed
+        call vga_print
         popad
         ret
 
@@ -1565,6 +1580,26 @@ acpi_print_serial:
         mov esi, acpi_ser_none
         call serial_print
 .aps_out:
+        mov esi, acpi_hw_line
+        call serial_print
+        movzx eax, byte [acpi_pm_ready]
+        call serial_print_dec
+        mov esi, acpi_hw_s5
+        call serial_print
+        xor eax, eax
+        cmp byte [acpi_slp_typa + 5], 0xFF
+        setne al
+        call serial_print_dec
+        mov esi, acpi_hw_sb
+        call serial_print
+        movzx eax, byte [sb16_present]
+        call serial_print_dec
+        mov esi, acpi_hw_ac
+        call serial_print
+        mov eax, [ac97_present]
+        call serial_print_dec
+        mov al, 10
+        call serial_putchar
         popad
         ret
 .aps_append:
@@ -1600,6 +1635,10 @@ acpi_print_serial:
         ret
 
 acpi_serial_line:  times 96 db 0
+acpi_hw_line: db "HW_BOOT pm1=",0
+acpi_hw_s5: db " s5_type=",0
+acpi_hw_sb: db " sb16=",0
+acpi_hw_ac: db " ac97=",0
 acpi_ser_cpus:     db "ACPI_BOOT cpus=", 0
 acpi_ser_lapic:    db " lapic=0x", 0
 acpi_ser_io:       db " ioapics=", 0

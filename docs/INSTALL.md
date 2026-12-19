@@ -472,9 +472,19 @@ to the filesystem.
 
 ### No sound
 
-The machine profile already wires the guest's sound device (AC'97 on `p4`) to a
-host backend id; only the host backend has to be chosen. `make run` picks one for
-the host, and for a hand-run QEMU:
+On macOS, `make run` uses SB16 for playback through CoreAudio. This avoids
+opening the AC'97 microphone and line inputs on a playback-only backend.
+The standard p4 profile keeps AC'97 on other backends. For a manual launch,
+use the flags printed below and substitute your backend for `sdl`.
+
+Try `mix a.wav b.wav` with two short 44.1 kHz stereo PCM16 clips. Each needs
+a standard 44-byte WAV header and at most 65,536 bytes of sample data.
+Mixing ends at the shorter clip. This command plays one mix at a time.
+
+If a power or eject command reports `SYNC_FAILED`, keep the drive attached.
+Use `repair status` for a read-only mount check. A writable mount alone
+does not confirm that all pending writes reached the disk. Preserve your
+work and investigate the write error before retrying the operation.
 
 ```bash
 # MV_AUDIO is the host backend: pa, alsa, coreaudio, sdl or none

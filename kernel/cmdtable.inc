@@ -541,7 +541,8 @@ det_fsck:
         db "  Same as repair: walk the volume and report.", 0x0A, 0
 sum_repair: db "Check and repair the filesystem", 0
 det_repair:
-        db "repair [fix|journal]", 0x0A
+        db "repair [status|fix|journal]", 0x0A
+        db "  status shows mount state and recovery guidance without disk I/O.", 0x0A
         db "  Walk the tree against the allocation bitmap and the free", 0x0A
         db "  count. Reports leaks, allocations a file needs but the bitmap", 0x0A
         db "  forgot, blocks two entries name, and entries it cannot trust.", 0x0A

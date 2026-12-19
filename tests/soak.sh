@@ -89,6 +89,8 @@ import time
 
 image, sock, smp, rounds, minutes, log, qemu, accel, qemu_log = sys.argv[1:10]
 rounds, minutes = int(rounds), float(minutes)
+if not (0 < minutes < float("inf")) or rounds < 1:
+    sys.exit("soak duration and workload must be positive")
 vm_repeats = int(os.environ.get("SOAK_VM_REPEATS", "0"))
 if vm_repeats < 0:
     sys.exit("SOAK_VM_REPEATS must be nonnegative")
@@ -115,6 +117,9 @@ try:
     # Wait for the guest to be up.
     deadline = time.monotonic() + 120
     buf = b""
+    counts = {}
+    markers = (b"SMP_STRESS_OK", b"QUOTA_OK", b"FS_META_OK", b"VM3_OK",
+               b"VM5_OK", b"CRASH_LOOP_OK", b"MELLIVORA_BOOT_OK", b"SHELL_READY")
     import socket
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     while time.monotonic() < deadline:
@@ -140,14 +145,18 @@ try:
                 return
             # Keep a short overlap for diagnostics split across reads.
             scan = buf[-128:] + chunk
-            buf += chunk
+            for marker in markers:
+                counts[marker] = counts.get(marker, 0) + (buf[-(len(marker)-1):] + chunk).count(marker)
+            buf = (buf + chunk)[-65536:]
             log_write(chunk.decode("utf-8", "replace"))
             if re.search(rb"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
                          rb"KERNEL PANIC|\[fault\] task killed", scan, re.I):
                 fail("unexpected fault in serial transcript")
+            if re.search(rb"SMP_STRESS_FAIL|FS_META_FAIL|VMTEST3_FAIL|VMTEST5_FAIL|CRASH_LOOP_FAIL", scan):
+                fail("workload reported failure")
 
     deadline = time.monotonic() + 120
-    while b"MELLIVORA_BOOT_OK" not in buf:
+    while not counts.get(b"MELLIVORA_BOOT_OK"):
         if time.monotonic() > deadline:
             fail("the boot marker never appeared")
         pump()
@@ -158,7 +167,7 @@ try:
     # like a machine that stopped answering - so wait for the shell to say it
     # is ready, which it does once, on COM1.
     deadline = time.monotonic() + 120
-    while b"SHELL_READY" not in buf:
+    while not counts.get(b"SHELL_READY"):
         if time.monotonic() > deadline:
             fail("the shell never said it was ready")
         pump()
@@ -178,11 +187,11 @@ try:
     def run_guest(name):
         global guest_sent
         marker = guest_markers[name].encode()
-        before_guest = buf.count(marker)
+        before_guest = counts.get(marker, 0)
         s.sendall((name + "\n").encode())
         guest_sent += 1
         guest_deadline = time.monotonic() + 180
-        while buf.count(marker) <= before_guest:
+        while counts.get(marker, 0) <= before_guest:
             pump()
             if any(bad in buf for bad in (b"FS_META_FAIL", b"VMTEST3_FAIL",
                                           b"VMTEST5_FAIL", b"CRASH_LOOP_FAIL")):
@@ -198,7 +207,7 @@ try:
     rounds_sent = 0
     guest_sent = 0
     while time.monotonic() < end:
-        before = buf.count(b"SMP_STRESS_OK")
+        before = counts.get(b"SMP_STRESS_OK", 0)
         s.sendall(f"smpstress {rounds}\n".encode())
         rounds_sent += 1
         print(f"  round {rounds_sent}: smpstress {rounds}", flush=True)
@@ -209,7 +218,7 @@ try:
                 fail("a load round reported allocation errors")
             if proc.poll() is not None:
                 fail("QEMU exited during the soak")
-            if buf.count(b"SMP_STRESS_OK") > before:
+            if counts.get(b"SMP_STRESS_OK", 0) > before:
                 break
             if time.monotonic() > round_deadline:
                 fail("a load round never finished: the machine stopped answering")
@@ -234,13 +243,13 @@ try:
     # would be invisible from here. `quota` walks the filesystem and ends with a
     # marker on the serial console, so it proves the shell, the disk and the
     # kernel are all still working.
-    before_answer = buf.count(b"QUOTA_OK")
+    before_answer = counts.get(b"QUOTA_OK", 0)
     s.sendall(b"quota\n")
     deadline = time.monotonic() + 120
     answered = False
     while time.monotonic() < deadline:
         pump()
-        if buf.count(b"QUOTA_OK") > before_answer:
+        if counts.get(b"QUOTA_OK", 0) > before_answer:
             answered = True
             break
         if proc.poll() is not None:

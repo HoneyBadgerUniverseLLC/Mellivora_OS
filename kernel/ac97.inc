@@ -106,9 +106,11 @@ ac97_init:
         ; Enable PCI Bus Master + I/O space access
         mov ebx, 0x04             ; PCI command register
         call pci_read_config32
+        and eax, 0xFFFF            ; avoid clearing write-one status flags
         or  eax, 0x05             ; I/O Enable + Bus Master
         mov ecx, eax
         mov ebx, 0x04
+        mov eax, [ac97_bdf]
         call pci_write_config32
 
         ; Read BAR0 (NAM I/O base) and BAR1 (NABM I/O base)
@@ -319,6 +321,10 @@ ac97_play:
 
         ; Stop any current playback
         call ac97_stop
+        mov edx, [ac97_nabm_base]
+        add edx, NABM_PCMOUT_CR
+        mov al, NABM_CR_RESET
+        out dx, al
 
         ; Clamp to max: 2 × AC97_BUF_SIZE
         cmp ecx, AC97_BUF_SIZE * 2
@@ -360,10 +366,22 @@ ac97_play:
         mov eax, [ac97_bdl_phys]
         out dx, eax
 
-        ; Set Last Valid Index to last entry index (31)
+        ; Submit only the bytes copied above, never repeat stale descriptors.
+        mov edi, [ac97_bdl_phys]
+        mov eax, [ac97_play_bytes]
+        xor ebx, ebx
+        cmp eax, AC97_BUF_SIZE
+        jbe .one
+        mov dword [edi + 4], AC97_BUF_SIZE / 2
+        sub eax, AC97_BUF_SIZE
+        add edi, AC97_BDL_ENTRY_SIZE
+        inc ebx
+.one:
+        shr eax, 1
+        mov [edi + 4], eax
         mov edx, [ac97_nabm_base]
         add edx, NABM_PCMOUT_LVI
-        mov al, AC97_BDL_ENTRIES - 1
+        mov al, bl
         out dx, al
 
         ; Start DMA (RUN bit)
@@ -427,33 +445,7 @@ ac97_status:
         mov eax, 1
         ret
 
-; -----------------------------------------------------------------------
-; Syscall handlers — plug into the existing SYS_AUDIO_* API.
-; When AC97 is present and SB16 is absent/stopped, AC97 takes over.
-; -----------------------------------------------------------------------
-
-; SYS_AUDIO_PLAY override shim for AC97
-; This is NOT directly in the syscall table; it's called by sys_audio_play
-; if sb16_present == 0.
-sys_ac97_play:
-        pushad
-        mov eax, ebx
-        call validate_user_ptr
-        jc  .sap_fail
-        mov esi, ebx
-        mov ecx, edx            ; byte count from EDX
-        call ac97_play
-        popad
-        xor eax, eax
-        iretd
-.sap_fail:
-        popad
-        mov eax, -1
-        iretd
-
-;---------------------------------------
-; AC97 module data
-;---------------------------------------
+; Controller state
 ac97_present:   dd 0
 ac97_state:     dd 0        ; 0=stopped, 1=playing
 ac97_bdf:       dd 0        ; PCI BDF of the device
@@ -465,22 +457,9 @@ ac97_buf1_phys: dd 0        ; Physical address of ping buffer 1
 ac97_play_bytes: dd 0       ; Byte count of last ac97_play call
 
 ;=======================================================================
-; v9.0 Software Mixer & Channel API
-;
-; Provides 4 independent audio channels that can be mixed simultaneously.
-; Each channel has an 8 KB ring buffer. sys_audio_write_chan mixes new
-; data into the next AC97 DMA block.
-;
-; Mixer data layout:
-;   mix_channels: 4 × MIX_CHAN_SIZE structs
-;   MIX_CHAN_SIZE: active(dd) + buf_ptr(dd) + buf_len(dd) + ring(8192 bytes)
-;
-; Recording: PCM IN channel uses separate BDL + 32 KB buffer.
-;=======================================================================
-
-MIX_CHANS       equ 4
-MIX_RING_SIZE   equ 8192           ; per-channel ring buffer (bytes)
-MIX_CHAN_SIZE   equ 4 + 4 + 4 + MIX_RING_SIZE  ; active, ring_rd, ring_wr, ring
+; Four task-owned playback handles. One finite stereo PCM transfer can
+; use the hardware at a time. A busy device returns zero for retry.
+MIX_CHANS equ 4
 
 ; NABM PCM IN channel register offsets
 NABM_PCMIN_BDBA equ 0x00
@@ -500,149 +479,88 @@ NAM_RECORD_SEL  equ 0x1A           ; Recording selector (mic=0, line=4)
 sys_audio_open:
         pushad
         cmp dword [ac97_present], 0
-        je .sao_fail
+        je .fail
+        call sched_get_current_task
+        test eax, eax
+        jz .fail
+        mov edx, eax
         xor ecx, ecx
-.sao_find:
-        cmp ecx, MIX_CHANS
-        jge .sao_fail
-        imul eax, ecx, MIX_CHAN_SIZE
-        cmp dword [mix_channels + eax], 0    ; active flag
-        je .sao_got
-        inc ecx
-        jmp .sao_find
-.sao_got:
-        ; Init channel: mark active, clear ring ptrs
-        imul eax, ecx, MIX_CHAN_SIZE
-        mov dword [mix_channels + eax], 1    ; active
-        mov dword [mix_channels + eax + 4], 0  ; ring_rd
-        mov dword [mix_channels + eax + 8], 0  ; ring_wr
-        ; Zero ring buffer (optional; avoids noise from stale data)
-        lea edi, [mix_channels + eax + 12]
+.find:
         xor eax, eax
-        mov ecx, MIX_RING_SIZE / 4
-        rep stosd
-        mov [esp + 28], ecx     ; wait — ECX was clobbered. Use original ecx
-        ; Fix: use scratch var
-        ; Actually, we need the channel index, stored before clobber.
-        ; ecx was the channel index before the imul chain. Let me save it.
-        popad
-        ; Re-enter cleanly
-        pushad
-        cmp dword [ac97_present], 0
-        je .sao_fail
-        xor ecx, ecx
-.sao_find2:
-        cmp ecx, MIX_CHANS
-        jge .sao_fail
-        imul eax, ecx, MIX_CHAN_SIZE
-        cmp dword [mix_channels + eax], 0
-        je .sao_got2
+        lock cmpxchg [mix_channels + ecx*4], edx
+        je .opened
         inc ecx
-        jmp .sao_find2
-.sao_got2:
-        mov [.sao_chan], ecx    ; save channel index
-        imul eax, ecx, MIX_CHAN_SIZE
-        mov dword [mix_channels + eax],      1  ; active
-        mov dword [mix_channels + eax + 4],  0  ; ring_rd
-        mov dword [mix_channels + eax + 8],  0  ; ring_wr
-        ; Zero ring
-        push eax
-        lea edi, [mix_channels + eax + 12]
-        xor eax, eax
-        mov ecx, MIX_RING_SIZE / 4
-        rep stosd
-        pop eax
-        mov ecx, [.sao_chan]
-        mov [esp + 28], ecx     ; return channel index in EAX slot
+        cmp ecx, MIX_CHANS
+        jb .find
+.fail:
+        mov ecx, -1
+.opened:
+        mov [esp+28], ecx
         popad
         iretd
-.sao_fail:
-        mov dword [esp + 28], -1
-        popad
-        iretd
-.sao_chan: dd 0
 
-;-----------------------------------------------------------------------
-; sys_audio_write_chan — write samples to a mixer channel
-;   EBX = channel id (0-3)
-;   ECX = user buffer pointer (16-bit PCM stereo)
-;   EDX = byte count
-; Returns: EAX = bytes queued, or -1 on error
-;-----------------------------------------------------------------------
+; EDI identifies the exiting task. Both normal exit and signal teardown
+; run here before a slot can be assigned to another task.
+audio_release_task:
+        pushad
+        xor edx, edx
+        mov ecx, MIX_CHANS
+.next:
+        mov eax, edi
+        lock cmpxchg [mix_channels + ecx*4 - 4], edx
+        loop .next
+        popad
+        ret
+
 sys_audio_write_chan:
         pushad
-        cmp dword [ac97_present], 0
-        je .sawc_fail
+        mov dword [esp+28], -1
         cmp ebx, MIX_CHANS
-        jae .sawc_fail
-        imul eax, ebx, MIX_CHAN_SIZE
-        cmp dword [mix_channels + eax], 0   ; active?
-        je .sawc_fail
-        ; Validate user pointer
-        push eax
-        mov eax, ecx
-        call validate_user_ptr
-        jc .sawc_fail_pop
-        pop eax
-
-        ; Copy data to channel ring buffer (simple overwrite; no overflow check)
-        mov esi, ecx            ; user data pointer
-        mov ecx, edx            ; byte count
-        cmp ecx, MIX_RING_SIZE
-        jle .sawc_size_ok
-        mov ecx, MIX_RING_SIZE  ; clamp
-.sawc_size_ok:
-        push ecx
-        ; ring write ptr = [mix_channels + eax + 8]
-        mov edi, [mix_channels + eax + 8]   ; ring_wr
-        push eax
-        lea eax, [mix_channels + eax + 12]  ; ring base
-        add edi, eax                         ; ring write address
-        pop eax
-        push esi
-        ; Copy bytes
-        mov ecx, [esp + 4]      ; byte count from saved ecx
-        shr ecx, 2
-        rep movsd
-        mov ecx, [esp + 4]
-        and ecx, 3
-        rep movsb
-        pop esi
-        ; Update ring_wr (wrap)
-        pop ecx
-        add ecx, [mix_channels + eax + 8]
-        and ecx, MIX_RING_SIZE - 1
-        mov [mix_channels + eax + 8], ecx
-        mov [esp + 28], edx     ; return original byte count as bytes queued
-        popad
-        iretd
-.sawc_fail_pop:
-        pop eax
-.sawc_fail:
-        mov dword [esp + 28], -1
+        jae .done
+        call sched_get_current_task
+        test eax, eax
+        jz .done
+        cmp [mix_channels + ebx*4], eax
+        jne .done
+        test edx, edx
+        jz .done
+        test edx, 3
+        jnz .done
+        cmp edx, AC97_BUF_SIZE * 2
+        ja .done
+        mov esi, ecx
+        mov eax, esi
+        mov ecx, edx
+        call user_range_ok
+        jc .done
+        call ac97_status
+        test eax, eax
+        jnz .busy
+        call ac97_play
+        mov [esp+28], ecx
+        jmp .done
+.busy:
+        mov dword [esp+28], 0
+.done:
         popad
         iretd
 
-;-----------------------------------------------------------------------
-; sys_audio_close_chan — release a mixer channel
-;   EBX = channel id
-; Returns: EAX = 0 or -1
-;-----------------------------------------------------------------------
 sys_audio_close_chan:
         pushad
+        mov dword [esp+28], -1
         cmp ebx, MIX_CHANS
-        jae .sacc_fail
-        imul eax, ebx, MIX_CHAN_SIZE
-        mov dword [mix_channels + eax], 0   ; mark inactive
-        mov dword [esp + 28], 0
-        popad
-        iretd
-.sacc_fail:
-        mov dword [esp + 28], -1
+        jae .done
+        call sched_get_current_task
+        test eax, eax
+        jz .done
+        xor edx, edx
+        lock cmpxchg [mix_channels + ebx*4], edx
+        jne .done
+        mov [esp+28], edx
+.done:
         popad
         iretd
 
-;-----------------------------------------------------------------------
 ; sys_audio_rec_start — start PCM IN recording
 ;   EBX = target buffer address (user space, must be mapped)
 ;   ECX = buffer size in bytes
@@ -808,7 +726,7 @@ sys_audio_rec_stop:
 ;---------------------------------------
 ; Mixer and recording data (v9.0)
 ;---------------------------------------
-mix_channels:    times MIX_CHANS * MIX_CHAN_SIZE db 0
+mix_channels:    times MIX_CHANS dd 0
 ac97_rec_state:  dd 0
 ac97_rec_buf:    dd 0
 ac97_rec_len:    dd 0

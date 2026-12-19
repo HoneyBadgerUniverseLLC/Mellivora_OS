@@ -5734,8 +5734,9 @@ cmd_shutdown:
         call hbfs_sync
         test eax, eax
         jz .sync_ok
-        mov esi, msg_shutdown_sync_failed
-        call vga_print
+        call power_sync_refused
+        call shell_status_fail
+        ret
 .sync_ok:
 
         mov esi, msg_shutdown_done
@@ -5776,6 +5777,12 @@ cmd_reboot:
         ; the FADT for the reset register: on a machine that publishes one that
         ; is the only reset that is guaranteed to work.
         call hbfs_sync
+        test eax, eax
+        jz .reset_ready
+        call power_sync_refused
+        call shell_status_fail
+        ret
+.reset_ready:
         cli
         call acpi_pm_reset
 

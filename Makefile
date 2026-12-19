@@ -78,7 +78,7 @@ PYTHON ?= python3
 # The emulated machine - CPU model, RAM, chipset, guest devices - comes from
 # tools/machine_profiles.py, so `make run`, `make check` and a hand-run QEMU are
 # the same computer. MV_PROFILE picks a profile (p4 by default, i486 to see the
-# unsupported-CPU refusal); QEMU_AUDIO_BACKEND is the *host* backend only.
+# unsupported-CPU refusal); CoreAudio selects the playback-only SB16 profile.
 MV_PROFILE ?= p4
 export MV_PROFILE
 MACHINE_PROFILES = tools/machine_profiles.py

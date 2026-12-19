@@ -847,9 +847,43 @@ msg_repair_jrnl_clean: db "journal is already clean", 0x0A, 0
 ;   repair fix       check, rewrite the bitmap and the free count
 ;   repair journal   discard a log that cannot be replayed
 ;-----------------------------------------------------------------------
+; Status is available even when the mount failed. Never traverse or
+; modify an untrusted disk to answer this query.
+repair_status:
+        mov esi, .missing
+        cmp dword [hbfs_locked], 0
+        jne .locked
+        cmp dword [hbfs_mounted], 0
+        je .report
+        mov esi, .dirty
+        cmp dword [hbfs_journal_dirty], 0
+        jne .report
+        mov esi, .readonly
+        cmp dword [hbfs_read_only], 0
+        jne .report
+        mov esi, .mounted
+        jmp .report
+.locked:
+        mov esi, .key
+.report:
+        push esi
+        call serial_print
+        pop esi
+        call vga_print
+        popad
+        ret
+.missing: db "HBFS_OFFLINE: preserve the disk. Check a copy before attempting repair.",10,0
+.key: db "HBFS_LOCKED: use the matching key. Do not format this volume.",10,0
+.dirty: db "HBFS_DIRTY: stop writes. Preserve a copy before journal recovery.",10,0
+.readonly: db "HBFS_READ_ONLY: back up files before investigating the volume.",10,0
+.mounted: db "HBFS_MOUNTED: writable. Run repair without arguments for a scan.",10,0
+repair_cmd_status: db "status",0
 cmd_repair:
         pushad
         call skip_spaces
+        mov edi, repair_cmd_status
+        call str_starts_with
+        jc repair_status
         mov edi, repair_cmd_journal
         call str_starts_with            ; CF set = match, ESI past the word
         jc .rp_journal

@@ -149,15 +149,19 @@ def qemu_args(name=None, audio=None):
     """The machine half of a QEMU command line, as a list.
 
     `audio` is the *host* backend (pa, alsa, coreaudio, none). It defaults to
-    none so a test machine is silent and a desktop passes its own: the guest
-    sound device belongs to the profile, the backend does not.
+    none so a test machine is silent and a desktop passes its own: CoreAudio uses
+    the guest SB16 playback path in place of duplex AC97.
     """
     p = profile(name)
     audio = audio or os.environ.get("MV_AUDIO", "none")
     args = ["-cpu", p["cpu"], "-m", str(p["mem"])]
     if p["machine"]:
         args += ["-machine", p["machine"]]
-    args += ["-audiodev", f"{audio},id=snd0", "-device", f"{p['sound']},audiodev=snd0"]
+    # QEMU CoreAudio is playback-only. SB16 uses no capture endpoints.
+    card = p["sound"]
+    if audio == "coreaudio" and card == "AC97":
+        card = "sb16"
+    args += ["-audiodev", f"{audio},id=snd0", "-device", f"{card},audiodev=snd0"]
     return args + list(p["devices"])
 
 

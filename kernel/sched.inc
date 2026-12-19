@@ -1175,6 +1175,7 @@ sched_kill_group_mates:
 ;---------------------------------------
 sched_publish_death:
         pushad
+        call audio_release_task
         mov [.spd_tcb], edi
         mov [.spd_pid], esi
         mov [.spd_code], eax

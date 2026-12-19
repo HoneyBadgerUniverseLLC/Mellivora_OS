@@ -764,6 +764,13 @@ cmd_eject:
         ; push the journal, the superblock and the cache out, then let go of
         ; the device.
         call hbfs_sync
+        test eax, eax
+        jz .ej_synced
+        call power_sync_refused
+        call shell_status_fail
+        popad
+        ret
+.ej_synced:
         call blk_cache_flush
         call usb_msc_forget
         mov  esi, msg_eject_ok

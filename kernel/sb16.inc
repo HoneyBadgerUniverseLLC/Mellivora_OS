@@ -485,32 +485,35 @@ irq_sb16:
 ;   EDX = format word
 ; Returns EAX = 0 on success, -1 if no SB16
 ;
-; The SB16 reads system memory by PHYSICAL address, and a buffer in the demand
-; zone has no single physical address: each page is mapped wherever the
-; allocator put it. Those buffers are copied into a kernel staging buffer
-; first. Addresses below the demand zone (kernel buffers, the program window)
-; are identity-mapped, so they can be played in place.
-;---------------------------------------
+; Stage every transfer in kernel-owned ISA memory. A user task may exit
+; before DMA finishes and its source may span a 64 KiB boundary.
 sys_audio_play:
-        cmp  byte [sb16_present], 0
-        je   .sap_fail
-        mov  eax, ebx
-        cmp  eax, [user_demand_base]
-        jb   .sap_play
-        mov  eax, ecx
-        cmp  eax, SB16_STAGE_BYTES
-        jbe  .sap_len_ok
-        mov  eax, SB16_STAGE_BYTES      ; one DMA transfer cannot be longer
-.sap_len_ok:
-        mov  ecx, eax
+        cmp byte [sb16_present], 0
+        je .sap_fail
+        test ecx, ecx
+        jz .sap_fail
+        cmp ecx, SB16_STAGE_BYTES
+        ja .sap_fail
+        test edx, SB_FMT_16BIT
+        jz .width_ok
+        test ecx, 1
+        jnz .sap_fail
+.width_ok:
+        mov eax, ebx
+        call user_range_ok
+        jc .sap_fail
+        call sb16_stop
+        push esi
+        push edi
         push ecx
-        mov  esi, ebx
-        mov  edi, sb16_stage
-        call copy_from_user
-        pop  ecx
-        jc   .sap_fail
-        mov  ebx, sb16_stage
-.sap_play:
+        mov esi, ebx
+        mov edi, sb16_stage
+        cld
+        rep movsb
+        pop ecx
+        pop edi
+        pop esi
+        mov ebx, sb16_stage
         call sb16_play
         xor  eax, eax
         iretd
