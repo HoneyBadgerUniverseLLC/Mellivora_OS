@@ -10,6 +10,7 @@
 ; The prompt text itself never changes, so tests and scripts are unaffected.
 ;-----------------------------------------------------------------------
 shell_print_prompt:
+        call vga_draw_shell_header
         ; Say once, on COM1, that the machine is ready for a command. A harness
         ; that types before this point loses the line, and a lost line looks
         ; exactly like a machine that has stopped answering - which is the one
@@ -171,8 +172,6 @@ shell_main:
         jne .no_motd
         mov byte [boot_motd_shown], 1
         call vga_clear
-        mov esi, banner_str
-        call vga_print_color_bytes
         call vga_set_info
         mov esi, motd_str
         call vga_print

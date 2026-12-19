@@ -86,6 +86,47 @@ vga_reset_color:
         pop eax
         ret
 
+; The shell owns a three-row banner; user applications retain the entire
+; 80x25 display. Before the MOTD, boot diagnostics also use all rows.
+VGA_SHELL_HEADER_ROWS equ 3
+vga_shell_header_rows:
+        xor eax, eax
+        cmp byte [boot_motd_shown], 0
+        je .done
+        cmp byte [program_running], 0
+        jne .done
+        cmp byte [vbe_active], 0
+        jne .done
+        mov eax, VGA_SHELL_HEADER_ROWS
+.done:
+        ret
+
+; Paint the CP437 banner without printing or scrolling; preserve the cursor
+; except when it would overlap the reserved rows.
+vga_draw_shell_header:
+        pushad
+        call vga_shell_header_rows
+        test eax, eax
+        jz .done
+        mov ecx, VGA_WIDTH * VGA_SHELL_HEADER_ROWS
+        mov esi, banner_str
+        lodsb
+        mov ah, al
+        mov edi, VGA_BASE
+        cld
+.draw:
+        lodsb
+        stosw
+        loop .draw
+        cmp dword [vga_cursor_y], VGA_SHELL_HEADER_ROWS
+        jae .done
+        mov dword [vga_cursor_y], VGA_SHELL_HEADER_ROWS
+        mov dword [vga_cursor_x], 0
+        call vga_update_cursor
+.done:
+        popad
+        ret
+
 ; Clear screen (always uses default color)
 vga_clear:
         push eax
@@ -99,6 +140,7 @@ vga_clear:
         rep stosw
         mov dword [vga_cursor_x], 0
         mov dword [vga_cursor_y], 0
+        call vga_draw_shell_header
         ; Reset scrollback to live view and snapshot
         mov dword [scroll_view], 0
         call vga_save_live
@@ -227,8 +269,9 @@ vga_putchar:
         jmp .done
 
 .bs_prevline:
-        cmp dword [vga_cursor_y], 0
-        je .done
+        call vga_shell_header_rows
+        cmp dword [vga_cursor_y], eax
+        jbe .done
         dec dword [vga_cursor_y]
         mov dword [vga_cursor_x], VGA_WIDTH - 1
         jmp .done
@@ -268,12 +311,15 @@ vga_scroll:
         call vga_save_live
 .sb_skip_snap:
 
-        ; ---- Save line 0 to scrollback ring buffer ----
+        call vga_shell_header_rows
+        mov ebx, eax
+        ; ---- Save the first scrollable line to scrollback ring buffer ----
         ; dest = scroll_buf + scroll_head * VGA_WIDTH*2
         mov eax, [scroll_head]
         imul eax, VGA_WIDTH * 2
         lea edi, [scroll_buf + eax]
-        mov esi, VGA_BASE
+        imul esi, ebx, VGA_WIDTH * 2
+        add esi, VGA_BASE
         mov ecx, VGA_WIDTH * 2 / 4
         rep movsd
 
@@ -294,10 +340,13 @@ vga_scroll:
         mov [scroll_count], eax
 .sb_capped:
 
-        ; ---- Copy lines 1..24 to lines 0..23 ----
-        mov esi, VGA_BASE + VGA_WIDTH * 2
-        mov edi, VGA_BASE
-        mov ecx, VGA_WIDTH * (VGA_HEIGHT - 1) * 2 / 4
+        ; ---- Scroll only the rows below the fixed header ----
+        imul edi, ebx, VGA_WIDTH * 2
+        add edi, VGA_BASE
+        lea esi, [edi + VGA_WIDTH * 2]
+        mov ecx, VGA_HEIGHT - 1
+        sub ecx, ebx
+        imul ecx, VGA_WIDTH * 2 / 4
         rep movsd
 
         ; Clear last line (always use default color)
@@ -313,8 +362,11 @@ vga_scroll:
 ; Called from IRQ keyboard on PgUp when not in a program
 vga_do_scroll_back:
         pushad
+        call vga_shell_header_rows
+        mov ecx, VGA_HEIGHT
+        sub ecx, eax
         mov eax, [scroll_view]
-        add eax, VGA_HEIGHT
+        add eax, ecx
         ; Cap at scroll_count
         mov ebx, [scroll_count]
         cmp eax, ebx
@@ -329,8 +381,11 @@ vga_do_scroll_back:
 ; vga_do_scroll_fwd — scroll forward one screen (25 lines)
 vga_do_scroll_fwd:
         pushad
+        call vga_shell_header_rows
+        mov ecx, VGA_HEIGHT
+        sub ecx, eax
         mov eax, [scroll_view]
-        sub eax, VGA_HEIGHT
+        sub eax, ecx
         cmp eax, 0
         jge .sf_ok
         xor eax, eax
@@ -380,13 +435,16 @@ vga_render_scrollback:
         pushad
         mov esi, [scroll_view]      ; V (save in esi initially; then reuse)
         mov [rsb_v], esi
-        xor ebx, ebx               ; screen row r
+        call vga_shell_header_rows
+        mov edx, eax               ; fixed header rows; r is relative to these
+        xor ebx, ebx
 .rsb_row:
-        cmp ebx, VGA_HEIGHT
+        lea eax, [ebx + edx]
+        cmp eax, VGA_HEIGHT
         jge .rsb_done
 
         mov edi, VGA_BASE
-        mov eax, ebx
+        lea eax, [ebx + edx]
         imul eax, VGA_WIDTH * 2
         add edi, eax               ; dest = VGA row r
 
@@ -422,6 +480,7 @@ vga_render_scrollback:
         mov eax, ebx
         mov esi, [rsb_v]
         sub eax, esi
+        add eax, edx
         imul eax, VGA_WIDTH * 2
         mov esi, live_screen
         add esi, eax
@@ -443,8 +502,9 @@ vga_cursor_left_preserve:
         dec dword [vga_cursor_x]
         jmp .update
 .prev_row:
-        cmp dword [vga_cursor_y], 0
-        je .update
+        call vga_shell_header_rows
+        cmp dword [vga_cursor_y], eax
+        jbe .update
         dec dword [vga_cursor_y]
         mov dword [vga_cursor_x], VGA_WIDTH - 1
 .update:
