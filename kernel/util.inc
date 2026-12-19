@@ -551,7 +551,11 @@ print_sysinfo:
         call vga_print
         jmp .psi_cpu_details
 .psi_cpu_unknown:
+        mov esi, cpu_vendor
+        cmp byte [esi], 0
+        jne .psi_cpu_vendor
         mov esi, msg_cpu_unknown
+.psi_cpu_vendor:
         call vga_print
 .psi_cpu_details:
         mov esi, msg_cpu_details

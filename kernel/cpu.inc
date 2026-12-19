@@ -73,14 +73,14 @@ cpu_detect:
         mov eax, 1
         cpuid
 
-        ; Family 15 is spelled "base family 6, extended family 9"; a Netburst
-        ; model number likewise needs the extended nibble shifted up by four.
+        ; Extended family is added only for base family 15.
+        ; Extended model is used for base families 6 and 15.
         mov esi, eax
         shr esi, 8
         and esi, 0xF                    ; base family
         mov edi, eax
-        shr edi, 16
-        and edi, 0xF                    ; extended family
+        shr edi, 20
+        and edi, 0xFF                   ; extended family
         cmp esi, 0xF
         jne .cd_family_ok
         add esi, edi
@@ -97,8 +97,11 @@ cpu_detect:
         mov ecx, eax
         shr ecx, 8
         and ecx, 0xF                    ; base family, for the rule below
-        cmp ecx, CPU_FAMILY_P6          ; extended model exists from the P6 on
-        jb .cd_model_ok
+        cmp ecx, CPU_FAMILY_P6
+        je .cd_model_extend
+        cmp ecx, CPU_FAMILY_P4
+        jne .cd_model_ok
+.cd_model_extend:
         or esi, edi
 .cd_model_ok:
         mov [cpu_model], esi
@@ -203,6 +206,8 @@ cpu_read_brand:
 .crb_lead:
         cmp esi, ecx
         jae .crb_blank
+        cmp byte [edi + esi], 0
+        je .crb_blank
         cmp byte [edi + esi], ' '
         jne .crb_trim
         inc esi

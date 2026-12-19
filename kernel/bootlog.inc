@@ -797,7 +797,7 @@ log_pmm:         db "pmm: frame allocator ready", 0
 log_kmem:        db "kmem: kernel heap ready", 0
 log_ata:         db "ata: PIO disk ready", 0
 log_serial:      db "serial: COM1 online", 0
-log_cpu:         db "cpu: Pentium 4, SSE enabled", 0
+log_cpu:         db "cpu: CMOV/FXSR/SSE/SSE2 enabled", 0
 log_sched:       db "sched: TSS and scheduler ready", 0
 log_vm:          db "vm: paging and demand regions ready", 0
 log_pci:         db "pci: enumeration complete", 0

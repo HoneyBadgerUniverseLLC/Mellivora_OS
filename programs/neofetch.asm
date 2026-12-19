@@ -350,7 +350,50 @@ print_info_line:
         call print_label
         db "CPU", 0
         mov eax, SYS_PRINT
-        mov ebx, str_cpu_val
+        ; CPUID is required by this kernel; display the guest-visible brand.
+        mov eax, 0x80000000
+        cpuid
+        cmp eax, 0x80000004
+        jb .vendor
+        mov edi, cpu_display
+        mov eax, 0x80000002
+        cpuid
+        mov [edi], eax
+        mov [edi+4], ebx
+        mov [edi+8], ecx
+        mov [edi+12], edx
+        mov eax, 0x80000003
+        cpuid
+        mov [edi+16], eax
+        mov [edi+20], ebx
+        mov [edi+24], ecx
+        mov [edi+28], edx
+        mov eax, 0x80000004
+        cpuid
+        mov [edi+32], eax
+        mov [edi+36], ebx
+        mov [edi+40], ecx
+        mov [edi+44], edx
+        mov byte [edi+48], 0
+        mov ebx, edi
+.skip_spaces:
+        cmp byte [ebx], ' '
+        jne .check_brand
+        inc ebx
+        jmp .skip_spaces
+.check_brand:
+        cmp byte [ebx], 0
+        jne .print_cpu
+.vendor:
+        xor eax, eax
+        cpuid
+        mov [cpu_display], ebx
+        mov [cpu_display+4], edx
+        mov [cpu_display+8], ecx
+        mov byte [cpu_display+12], 0
+        mov ebx, cpu_display
+.print_cpu:
+        mov eax, SYS_PRINT
         int 0x80
         ret
 
@@ -495,9 +538,9 @@ str_hostname:   db "honeybadger", 0
 str_separator:  db "------------------------", 0
 str_colon:      db ": ", 0
 str_os_val:     db "Mellivora OS v16.1.0", 0
-str_kernel_val: db "Mellivora v16.1.0 (Pentium 4 32-bit)", 0
+str_kernel_val: db "Mellivora v16.1.0 (32-bit x86)", 0
 str_shell_val:  db "HB Lair v16.1 (Honey Badger Lair)", 0
-str_cpu_val:    db "Pentium 4 SSE2 (Protected Mode, Ring 0/3)", 0
+cpu_display:    times 49 db 0
 str_disk_val:   db "ATA PIO + AHCI, HBFS v3 (2 GB, 4 KB blocks)", 0
 str_term_val:   db "VGA 80x25, 16 colors", 0
 str_min:        db "m ", 0

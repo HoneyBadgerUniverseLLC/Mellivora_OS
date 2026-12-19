@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Honey Badger Universe LLC
- * Bounded console frontend for the shared TesseraGrid 64x64 engine.
+ * Graphical framebuffer and console frontend for the shared TesseraGrid 64x64 engine.
  */
 #include "universal/tessera_engine.h"
 #include <stdio.h>
@@ -31,7 +31,7 @@ static int selftest(void) {
     if(grid.population!=3||!tg_get(&grid,11,9)||!tg_get(&grid,11,11)) return 1;
     puts("TESSERA_OK");return 0;
 }
-static void draw(void) {
+static void draw_console(void) {
     unsigned x0=(cx/32)*32,y0=(cy/16)*16;
     const char *names[]={"Life B3/S23","HighLife B36/S23","Seeds B2/S"};
     clear_screen();
@@ -48,6 +48,66 @@ static void draw(void) {
     puts("WASD/Arrows move | Space toggle | N step | G glider");
     puts("R random | C clear | B rule | T wrap | Q exit");
 }
+#ifndef TESSERA_HOST
+/* SYS_FRAMEBUF is a multi-register result ABI, unlike ordinary syscalls. */
+static uint32_t *frame;
+static unsigned fw,fh;
+static int graphics_start(void) {
+    unsigned a=SYS_FRAMEBUF,b=1,c=1024,d=768,s=32;
+    __asm__ volatile("int $0x80" : "+a"(a),"+b"(b),"+c"(c),"+d"(d),"+S"(s) :: "memory","cc");
+    if ((int)a<0) return 0;
+    a=SYS_FRAMEBUF;b=0;
+    __asm__ volatile("int $0x80" : "+a"(a),"+b"(b),"+c"(c),"+d"(d) :: "memory","cc");
+    if (!a || (int)a<0 || b!=1024 || c!=768 || d!=32) {
+        mv_syscall(SYS_FRAMEBUF,2,0,0,0,0);return 0;
+    }
+    frame=(uint32_t*)a;fw=b;fh=c;return 1;
+}
+static void rect(unsigned x,unsigned y,unsigned w,unsigned h,uint32_t color) {
+    if (x>=fw || y>=fh) return;
+    if (w>fw-x) w=fw-x;
+    if (h>fh-y) h=fh-y;
+    for(unsigned j=0;j<h;++j)
+        for(unsigned i=0;i<w;++i) frame[(y+j)*fw+x+i]=color;
+}
+static void label(unsigned x,unsigned y,const char *str,uint32_t color) {
+    mv_syscall(SYS_FRAMEBUF,3,x,y,(uint32_t)str,color);
+}
+static void draw_graphics(void) {
+    const char *names[]={"Life B3/S23","HighLife B36/S23","Seeds B2/S"};
+    char status[100];
+    rect(0,0,fw,fh,0xE9EDF0);
+    rect(24,16,976,42,0x244B56);
+    label(40,29,"TesseraGrid  |  Cellular automata",0xFFFFFF);
+    rect(24,68,642,642,0x64767B);
+    for(unsigned y=0;y<64;++y) for(unsigned x=0;x<64;++x) {
+        unsigned px=25+x*10,py=69+y*10;
+        rect(px,py,9,9,tg_get(&grid,x,y)?0x227D68:0xF7F9F9);
+        if(x==cx&&y==cy) {
+            rect(px,py,9,2,0xD98228);rect(px,py+7,9,2,0xD98228);
+            rect(px,py,2,9,0xD98228);rect(px+7,py,2,9,0xD98228);
+        }
+    }
+    rect(690,68,310,642,0xFFFFFF);
+    label(710,90,names[rule],0x244B56);
+    label(710,116,grid.wrap?"Boundary: wrap":"Boundary: bounded",0x244B56);
+    snprintf(status,sizeof status,"Generation: %u",grid.generation);label(710,155,status,0x244B56);
+    snprintf(status,sizeof status,"Population: %u",grid.population);label(710,181,status,0x244B56);
+    snprintf(status,sizeof status,"Cursor: %u,%u",cx,cy);label(710,207,status,0x244B56);
+    label(710,254,"CONTROLS",0x244B56);
+    label(710,286,"Arrows / WASD  Move",0x24363B);
+    label(710,314,"Space          Toggle",0x24363B);
+    label(710,342,"N              Step",0x24363B);
+    label(710,370,"G              Glider",0x24363B);
+    label(710,398,"R              Random",0x24363B);
+    label(710,426,"C              Clear",0x24363B);
+    label(710,454,"B              Rule",0x24363B);
+    label(710,482,"T              Boundary",0x24363B);
+    label(710,510,"Q / Esc        Exit",0x24363B);
+    label(25,728,"64 x 64 cells  |  Green: alive  |  Amber: cursor",0x244B56);
+    mv_syscall(SYS_FRAMEBUF,4,0,0,0,0);
+}
+#endif
 int main(void) {
 #ifdef TESSERA_HOST
     return selftest();
@@ -57,8 +117,15 @@ int main(void) {
 #endif
     rule=0;cx=cy=0;grid.wrap=0;tg_rule(&grid,rule);glider();
     uint32_t seed=1;
+#ifndef TESSERA_HOST
+    int graphical=!strstr(args,"--text") && graphics_start();
+#endif
     for(;;) {
-        draw();int c=key();
+        #ifndef TESSERA_HOST
+        if(graphical) draw_graphics(); else
+#endif
+        draw_console();
+        int c=key();
         if(c<0||c==27||c=='q'||c=='Q') break;
         if(c=='w'||c=='W'||c==0x80) cy=(cy+63)%64;
         else if(c=='s'||c=='S'||c==0x81) cy=(cy+1)%64;
@@ -72,5 +139,8 @@ int main(void) {
         else if(c=='b'||c=='B') {rule=(rule+1)%3;tg_rule(&grid,rule);}
         else if(c=='t'||c=='T') grid.wrap^=1;
     }
+#ifndef TESSERA_HOST
+    if(graphical) mv_syscall(SYS_FRAMEBUF,2,0,0,0,0);
+#endif
     return 0;
 }
