@@ -46,3 +46,7 @@ make check-strict
 ```
 
 For fresh CI results see [Actions](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions). Match the run commit to the branch before relying on the result.
+
+## Release automation
+
+The 16.0.0 packaging run failed on duplicate release assets after successful image tests. The 16.1 uploader compares the SHA-256 digest of every expected existing asset, uploads only missing assets, and verifies the final complete set. A differing or unverifiable asset fails closed; it is never deleted or overwritten. Cross-toolchain images can differ even for the same source. A maintainer must investigate any mismatch separately. Release jobs for the same tag are serialized. No change to the published 16.0.0 tag or files is required.

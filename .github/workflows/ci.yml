@@ -46,6 +46,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify release asset retry safety
+        run: python3 tests/test_sync_release_assets.py
+
       - name: Run lint and contract checks
         run: make lint
 

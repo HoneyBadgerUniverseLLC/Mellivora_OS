@@ -19,6 +19,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-discs-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
 jobs:
   discs:
     runs-on: ubuntu-latest
@@ -66,6 +70,7 @@ jobs:
       - name: Package discs and checksums
         run: |
           cp "$RUNNER_TEMP/toolchain-report.txt" toolchain-report.txt
+          git rev-parse HEAD > source-commit.txt
           gzip -9 -n -k mellivora.iso mellivora-lite.iso mellivora-live.iso
           sha256sum mellivora.iso mellivora-lite.iso mellivora-live.iso \
             mellivora.iso.gz mellivora-lite.iso.gz mellivora-live.iso.gz > SHA256SUMS
@@ -90,10 +95,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          gh release upload "$TAG" \
+          python3 tools/sync_release_assets.py "$GITHUB_REPOSITORY" "$TAG" \
             mellivora.iso mellivora-lite.iso \
             mellivora.iso.gz mellivora-lite.iso.gz \
             mellivora-live.iso mellivora-live.iso.gz \
             mellivora-live.iso.sha256 mellivora-live.manifest.json \
             mellivora-live-usb.img mellivora-live-usb.img.sha256 \
-            SHA256SUMS toolchain-report.txt
+            SHA256SUMS toolchain-report.txt source-commit.txt
