@@ -133,7 +133,7 @@ skip_spaces:
 ;=======================================
 sysname:    db "Mellivora", 0
 nodename:   db "honeybadger", 0
-release:    db "3.0.0", 0
+release:    db "16.1.0", 0
 version:    db "#1 SMP i686", 0
 machine:    db "i686", 0
 

@@ -16,12 +16,9 @@ The [live installer design](LIVE_INSTALL_DESIGN.md) separates RAM boot from
 disk installation; the [live media lifecycle](LIVE_ISO_LIFECYCLE.md) explains
 artifact immutability, the qualification gates and published hashes.
 
-At 16.0.0 fresh unencrypted installations use HBFS v4; existing v3
-plain volumes retain their format. Encrypted volumes are refused; the
-volume encryption implementation is archived in Experiment/Encryption. HBFS v5 is
-design work, not a released filesystem. Keep separate disposable virtual
-disks for format tests; never use a physical host disk for installer
-experiments. The [16.0 practical qualification and release scope](release-16/RELEASE-NOTES.md)
+New installations use plain HBFS v4. Existing plain v3 volumes retain their layout. Standard 16.0.0 refuses encrypted media. The [16.1 experiment](HBFS-16.1.md) uses different fields from the archived v3 implementation. HBFS v5 remains a design. Keep storage experiments on disposable virtual disks.
+
+The [16.0 practical qualification and release scope](release-16/RELEASE-NOTES.md)
 and [known issues](KNOWN_ISSUES.md) distinguish QEMU/UTM testing from
 physical hardware outcomes. Physical page faults and resets are
 unresolved. No physical install qualification is claimed. The
@@ -322,7 +319,7 @@ the appropriate backend based on the mount table.
 
 | Mount point | Backend | Description |
 | --- | --- | --- |
-| `/` | HBFS | Honey Badger File System v3 root |
+| `/` | HBFS | HBFS v4 or existing plain v3 root |
 | `/proc` | procfs | Per-process and system info (read-only) |
 | `/dev` | devfs | Device nodes (`/dev/tty0`, `/dev/null`, `/dev/zero`, …) |
 | `/tmp` | tmpfs | Volatile RAM-backed temporary storage |
@@ -498,6 +495,13 @@ ready-task cleanup and the kill-all sweep.
 HBFS (HoneyBadger File System) is a simple block-based filesystem with flat directories,
 a block allocation bitmap, and support for nested subdirectories.
 
+### Trace a mount or write
+
+1. [HBFS](../kernel/hbfs.inc) validates the header and geometry. The v4 path checks the superblock CRC before loading the optional key and before replay.
+2. [The cipher interface](../kernel/crypt.inc) checks the feature, algorithm and named store entry. Missing or incorrect keys leave the filesystem unmounted.
+3. [Block I/O](../kernel/blkcache.inc) keeps on-disk bytes in the cache. The transform applies to whole data units beyond the journal. Boot and root metadata remain readable.
+4. [Host checks](../tools/fsck_hbfs.py) and [population](../populate.py) refuse encrypted media. Test the behavior with `make check-crypt CHECK_ALLOW_SKIP=0`.
+
 ### Block cache
 
 File data reads are served through a 32-entry, 4 KB block cache
@@ -559,6 +563,7 @@ with other mappings of that block until the cache has room.
 
 | Constant | Value |
 | --- | --- |
+| `HBFS4_MAGIC` | `0x34424653` (v4) |
 | `HBFS_MAGIC` | `0x48424653` (`'HBFS'`) |
 | `HBFS_BLOCK_SIZE` | 4096 (4 KB) |
 | `HBFS_SECTORS_PER_BLK` | 8 |

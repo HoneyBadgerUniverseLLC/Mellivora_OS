@@ -215,6 +215,9 @@ def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
     if not _boot_magic(target):
         raise AssertionError("installed disk has no boot signature")
 
+    from check_media_files import check_disk
+    check_disk(target)
+
     # Independently compare the complete installed kernel with the actual
     # optical payload, including the zero-filled final partial sector.
     # The guest's own verification is necessary but not sufficient here.

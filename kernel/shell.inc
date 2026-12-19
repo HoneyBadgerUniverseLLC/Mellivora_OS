@@ -820,6 +820,41 @@ HIST_ENTRY_SIZE equ 256
 
 shell_save_history:
         pushad
+        ; Never save a key command, even embedded in a compound line.
+        mov esi, line_buffer
+.scan_key:
+        mov al, [esi]
+        test al, al
+        jz .save_line
+        inc esi
+        or al, 0x20
+        cmp al, 'k'
+        jne .scan_key
+        mov al, [esi]
+        or al, 0x20
+        cmp al, 'e'
+        jne .scan_key
+        mov al, [esi + 1]
+        or al, 0x20
+        cmp al, 'y'
+        jne .scan_key
+        cmp byte [esi + 2], ' '
+        ja .scan_key
+        cmp esi, line_buffer + 1
+        je .skip_secret
+        mov al, [esi - 2]
+        cmp al, ' '
+        jbe .skip_secret
+        cmp al, '|'
+        je .skip_secret
+        cmp al, ';'
+        je .skip_secret
+        cmp al, '&'
+        jne .scan_key
+.skip_secret:
+        popad
+        ret
+.save_line:
         ; Shift history up if full
         mov eax, [hist_count]
         cmp eax, HIST_MAX
@@ -2706,6 +2741,10 @@ shell_dispatch_core:
         ret
 
 .cmd_format:
+        cmp dword [hbfs_mounted], 0
+        je .format_cancel
+        cmp dword [hbfs_crypt_on], 0
+        jne .format_cancel
         mov esi, msg_format_confirm
         call vga_print
         call kb_getchar

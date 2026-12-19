@@ -105,18 +105,15 @@ banner_str:
         db 0xC9                                             ; ╔
         times 78 db 0xCD                                   ; ══...══
         db 0xBB                                             ; ╗
-        db 0xBA, "      Mellivora OS  v16.0.0          Honey Badger Operating System           ", " ", 0xBA
-        db 0xCC                                             ; ╠
-        times 78 db 0xCD                                   ; ══...══
-        db 0xB9                                             ; ╣
-        db 0xBA, " HBFS v3/4 ", 0xF9, "  210 syscalls  ", 0xF9, "  VFS Layer  ", 0xF9, "  Text shell    ", 0xF9, "  Ring 3         ", " ", 0xBA
-        db 0xC8                                             ; ╚
-        times 78 db 0xCD                                   ; ══...══
-        db 0xBC, 0                                        ; ╝\0
+        db 0xBA, "  Mellivora OS  v16.1.0    Development build         Honey Badger Universe LLC", 0xBA
+        db 0xC8
+        times 78 db 0xCD
+        db 0xBC, 0
 
 motd_str:
-        db "  help <command>  |  theme <name> for colours", 0x0A
-        db "  Programs live in /bin and /games; 'dir /bin' lists them", 0x0A, 0
+        db 0x0A, "  HB Lair     help            List commands", 0x0A
+        db       "              dir /games      Browse games", 0x0A
+        db       "              dir /bin        Explore programs", 0x0A, 0x0A, 0
 
 msg_boot_time:  db "  Boot complete in ", 0
 msg_boot_suf:   db "s", 0x0A, 0
@@ -127,10 +124,10 @@ msg_boot_suf:   db "s", 0x0A, 0
 msg_boot_ok:    db "MELLIVORA_BOOT_OK", 0x0A, 0
 
 version_text:
-        db "Mellivora OS v16.0.0 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
+        db "Mellivora OS v16.1.0 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
         db "  Kernel:        Mellivora (32-bit protected mode, ring 0/3)", 0x0A
         db "  Init System:   Ratel (hardware & subsystem initialization)", 0x0A
-        db "  Shell:         HB Lair v16.0 (Honey Badger Lair)", 0x0A
+        db "  Shell:         HB Lair v16.1 (Honey Badger Lair)", 0x0A
         db "  Utilities:     HBU (Honey Badger Utilities)", 0x0A
         db "  Address Space: 4 GB flat memory model", 0x0A
         db "  Disk:          ATA PIO + Bus Master DMA + AHCI SATA, LBA48 (up to 128 PB)", 0x0A

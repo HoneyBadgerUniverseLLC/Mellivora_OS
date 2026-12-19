@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OS_VERSION = "16.0.0"
-SHELL_VERSION = "16.0"
+OS_VERSION = "16.1.0"
+SHELL_VERSION = "16.1"
 
 
 def read_text(rel_path: str) -> str:
@@ -41,6 +41,15 @@ def main() -> int:
     expect_substring(errors, "programs/neofetch.asm", f"Mellivora OS v{OS_VERSION}")
     expect_substring(errors, "programs/neofetch.asm", f"Mellivora v{OS_VERSION} (Pentium 4 32-bit)")
     expect_substring(errors, "programs/neofetch.asm", f"HB Lair v{SHELL_VERSION} (Honey Badger Lair)")
+
+    for path, prefix in (("programs/pkginfo.asm", "val_ver:   db '"),
+                         ("kernel/syscall.inc", ".uname_release:  db '"),
+                         ("kernel/sshd.inc", "Mellivora OS v"),
+                         ("kernel/vfs.inc", "Mellivora v"),
+                         ("programs/vsh.asm", "Mellivora OS v")):
+        expect_substring(errors, path, prefix + OS_VERSION)
+
+    expect_substring(errors, "programs/uname.asm", f'release:    db "{OS_VERSION}"')
 
     expect_substring(errors, "README.md", f"v1.0 → v{OS_VERSION}")
     expect_substring(errors, "docs/INSTALL.md", f"tree version: v{OS_VERSION}")

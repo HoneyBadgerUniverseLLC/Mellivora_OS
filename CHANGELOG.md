@@ -1,5 +1,13 @@
 # Mellivora OS - Changelog
 
+## v16.1.0 - In development
+
+- Add the HB boot graphic, Honey Badger Universe LLC credit and a shorter HB Lair welcome screen.
+- Keep regression executables, synthetic loader images and the demo batch file off fresh installation media. Developer builds retain them.
+- Correct the on-disk introduction, licensing references, version reports and issue link.
+- Add [experimental HBFS v4 data encryption](docs/HBFS-16.1.md) by explicit format only. Legacy encrypted v3 disks remain refused.
+- Build the lite and full installer with one dependency graph so parallel builds share a complete kernel.
+
 ## v16.0.0 - Shell-first operation and reliability
 
 - HB Lair is the primary interface; Burrows is archived. Standalone graphics remain.

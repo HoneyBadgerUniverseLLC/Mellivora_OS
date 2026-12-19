@@ -27,36 +27,11 @@ assembly program, compile C code, and automate tasks with scripts.
 
 ## First Boot
 
-### Building and Launching
+### Open a first session
 
-If you haven't built the OS yet, run:
+Follow [First boot](FIRST_BOOT.md) to start from a Live ISO without writing a disk. Choose **Try**. To use the source examples under `/samples`, use an image-based install or a [developer build](INSTALL.md).
 
-```bash
-make full
-```
-
-This assembles the bootloader, kernel, and all programs, then creates the disk image.
-Launch it with:
-
-```bash
-make run
-```
-
-A QEMU window opens. After a brief splash screen, you see the HB Lair banner and a
-prompt:
-
-```text
- ██╗  ██╗██████╗     ██████╗  ██████╗ ███████╗
- ██║  ██║██╔══██╗    ██╔══██╗██╔═══██╗██╔════╝
- ███████║██████╔╝    ██║  ██║██║   ██║███████╗
- ██╔══██║██╔══██╗    ██║  ██║██║   ██║╚════██║
- ██║  ██║██████╔╝    ██████╔╝╚██████╔╝███████║
- ╚═╝  ╚═╝╚═════╝     ╚═════╝  ╚═════╝ ╚══════╝
-
-Lair:/>
-```
-
-You're in! The `Lair:/>` prompt shows your current directory (`/` = root).
+When you see `Lair:/>`, the shell is ready. The slash means you are in the root directory. In the examples below, type only the text after the prompt. Press Enter after each command.
 
 ### Getting Help
 
@@ -99,8 +74,7 @@ Lair:/> df            → Shows filesystem usage
 Lair:/> dir
 ```
 
-You'll see the root directory contents — typically `bin`, `games`, `samples`, `docs`,
-and `script.bat`.
+Start with `dir /bin` for utilities and `dir /games` for games. Use `cat /docs/readme.txt` for the on-disk introduction on 16.1. The exact directory list depends on the image.
 
 For more detail:
 
@@ -715,5 +689,5 @@ Ideas for your own programs:
 The source is on GitHub. Contributions welcome!
 
 ```bash
-git clone https://github.com/James-HoneyBadger/Mellivora_OS.git
+git clone https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS.git
 ```

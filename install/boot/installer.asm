@@ -908,7 +908,7 @@ clear_screen:
 ;=======================================================================
 ; Data
 ;=======================================================================
-msg_banner:   db "Mellivora/OS installer", 10
+msg_banner:   db "Mellivora/OS installer   |   Honey Badger Universe LLC", 10
               db "=====================", 10, 10, 0
 msg_find:     db "Looking for MELLIVORA.IMG on the CD...", 10, 0
 msg_found:    db "Found the system image at CD sector ", 0

@@ -14,12 +14,7 @@ yet qualified. A disposable virtual machine is the best place to start.
 
 ### Start without changing your computer
 
-1. Visit the [release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases)
-   and check which artifacts and checksums are currently available.
-   If there is a Live ISO, match its checksum and attach it as a virtual
-   CD in a fresh BIOS-compatible x86 VM. Select **Try**, not Install.
-   Do not attach host drives or pass through real storage. If a built
-   image is unavailable, follow the [installation/build guide](INSTALL.md).
+1. Follow the [first boot guide](FIRST_BOOT.md) to verify the Live ISO and start a diskless VM. Choose **1. Try**. Work in this session disappears when you power off. To keep files, install on a separate blank VM disk.
 2. For a source build on a supported host, install the documented NASM,
    C compiler, Python, Make and QEMU prerequisites. From the source root,
    run `make full` and `make run`. This creates and boots a virtual
@@ -157,17 +152,16 @@ Press **Enter** to re-execute a recalled command. Type `!N` to recall command N,
 
 ## Directory Structure
 
-Mellivora organizes files into subdirectories:
+| Path | What to look for |
+| --- | --- |
+| `/bin` | Utilities, editors, interpreters and compilers |
+| `/games` | Games you can start by name |
+| `/lib` | Libraries used by programs |
+| `/apps` | Package registration links |
+| `/docs` | Short introduction and licensing information on 16.1 media |
+| `/samples` | 44 source files on the prepared images and developer disk |
 
-```text
-/
-├── bin/          Generated utility programs (edit, grep, sort, tcc, sed, awk, top, tar, ...)
-├── games/         Games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
-├── apps/          Package registration links
-├── samples/       44 source files (19 C, 11 Perl, 6 BASIC, 8 batch)
-├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
-└── script.bat      Example batch script
-```
+Test commands and `script.bat` belong to the developer disk. New installs omit them. Existing disks are unchanged. [Experimental encryption](HBFS-16.1.md) requires a destructive, explicit action on a disposable v4 disk.
 
 Directories support up to 16 levels of nesting. The root directory holds up to **455**
 entries; subdirectories have the same nominal v3 capacity; v4 metadata and stream entries reduce usable capacity.
@@ -432,7 +426,7 @@ Lair:/> cat /docs/readme
 Lair:/> head /samples/hello.c
 Lair:/> diff /docs/readme /docs/notes
 Lair:/> wc /samples/fib.c
-Lair:/games> cat /docs/license
+Lair:/games> cat /docs/license.txt
 ```
 
 ---
@@ -538,7 +532,7 @@ Lair:/> batch startup.bat
 > echo Files in root:
 Files in root:
 > dir
-bin             games           samples         docs            script.bat
+bin             games           apps            lib             docs
 > echo === Ready ===
 === Ready ===
 ```

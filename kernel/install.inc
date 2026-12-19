@@ -1269,7 +1269,7 @@ inst_name_kernel: db "kernel.bin", 0
 
 inst_choice: dd 0
 inst_confirm_choice: db 0
-wizard_title: db "                        MELLIVORA OS  |  INSTALLATION                          ",10,0
+wizard_title: db "  Mellivora/OS 16.1   /   Installation                Honey Badger Universe LLC",10,0
 wizard_select: db "  Step 1 of 3 - Choose your installation disk",10,10,"  Select the disk you want to use.",10,10,0
 wizard_nav: db 10,10,"  Up/Down: select    Enter: continue    Esc: cancel",10,0
 wizard_confirm: db "  Step 2 of 3 - Review your choice",10,10,0

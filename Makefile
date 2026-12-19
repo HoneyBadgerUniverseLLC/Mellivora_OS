@@ -700,10 +700,11 @@ define build_iso_image
 	$(DD) if=$(BOOT_BIN)   of=$(1) bs=512 count=1 conv=notrunc status=none
 	$(DD) if=$(STAGE2_BIN) of=$(1) bs=512 seek=1  conv=notrunc status=none
 	$(DD) if=$(KERNEL_BIN) of=$(1) bs=512 seek=33 conv=notrunc status=none
-	$(POPULATE) $(1) $(PROG_DIR)
+	$(POPULATE) $(1) $(PROG_DIR) --installer
 endef
 
-ISO_IMAGE_DEPS = $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(HBX_BINS) $(PE_FIXTURES) $(LIB_BINS) populate.py
+MEDIA_NOTICES = LICENSE LICENSE-MIT-LEGACY c/prog/universal/NOTICE.md c/crypto/libsodium/LICENSE
+ISO_IMAGE_DEPS = $(MEDIA_NOTICES) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(HBX_BINS) $(PE_FIXTURES) $(LIB_BINS) populate.py
 
 # populate.py derives the HBFS block count from the size of the file it writes,
 # so an image is only correct for the size it was built at. These stamps record
@@ -741,7 +742,7 @@ iso: $(ISO_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
 # of the OS, assembled from the freshly built programs; the ISO then boots the
 # real kernel from the CD with no hard disk. Not an image copy: the kernel
 # formats a RAM root and populates it file by file.
-$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(LIB_BINS)
+$(LIVE_ARC): $(MEDIA_NOTICES) populate.py $(LIVE_ARC_BUILDER) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(LIB_BINS)
 	@echo "=== Building the live file archive ==="
 	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
 
@@ -835,11 +836,9 @@ live-inputs:
 	@printf '%s\n' $(LIVE_DEPS) | sed '/^$$/d'
 
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
-iso-lite:
-	@$(MAKE) --no-print-directory iso \
-		ISO_IMAGE_MB=$(ISO_LITE_IMG_MB) \
-		ISO_DISK_IMAGE=$(ISO_LITE_DISK_IMAGE) \
-		ISO_FILE=$(ISO_LITE_FILE)
+iso-lite: $(ISO_LITE_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
+	@install/tools/build_iso.sh --image $(ISO_LITE_DISK_IMAGE) --out $(ISO_LITE_FILE)
+	@echo "=== Installer ISO ready: $(ISO_LITE_FILE) ==="
 
 # Verify El Torito boot record and payload of an existing ISO
 iso-verify:
@@ -945,8 +944,7 @@ check-snapshot: $(POPULATE_STAMP) tools/fsck_hbfs.py
 check-loader: $(POPULATE_STAMP)
 	@LOADER_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_loader.sh $(IMAGE)
 
-# Retired encryption must be refused without touching the disk. Normal v3/v4
-# and credential store behavior remain qualified.
+# Plain v3/v4, refused legacy encryption and opt-in v4 recovery.
 check-crypt: $(POPULATE_STAMP)
 	@CRYPT_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_crypt.sh $(IMAGE)
 
@@ -1303,7 +1301,7 @@ help:
 	@echo "    make check        Run regression suite"
 	@echo "    make crash-test   Kill QEMU at random points and require fsck to pass (HBFS journal)"
 	@echo "    make check-faults Inject OOM / disk-full / frame drops and require clean errors"
-	@echo "    make check-crypt  Prove encrypted volumes are refused without writes; plain v3/v4 still work"
+	@echo "    make check-crypt  Check v4 unlock and recovery, plain compatibility and legacy refusal"
 	@echo "    make check-twovm  Share, mount, log on, print and control a service across two VMs"
 	@echo "    make check-fuzz   Feed a machine malformed frames (NETWORK.md item 2 is open: it fails)"
 	@echo "    make check-usb    Find the USB host controller and report what is on its ports"

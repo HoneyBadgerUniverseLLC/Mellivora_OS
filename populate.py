@@ -4,11 +4,11 @@ populate.py - Populate a Mellivora OS disk image with sample files.
 
 Writes files directly into the HBFS filesystem on the disk image.
 This understands the on-disk HBFS layout:
-  - Superblock at LBA 4096 (well past the kernel end, which is LBA 33 +
+  - Superblock at LBA 8481 (well past the kernel end, which is LBA 33 +
     KERNEL_SECTORS as generated into kernel_sectors.inc)
-  - Block allocation bitmap at LBA 4097 (128 sectors = 16 blocks)
-  - Root directory at LBA 4225 (256 sectors = 32 blocks)
-  - Data area starts at LBA 4481
+  - Block allocation bitmap at LBA 8482 (128 sectors = 16 blocks)
+  - Root directory at LBA 8610 (256 sectors = 32 blocks)
+  - Data area starts at LBA 8866
 
 Each data block is 4096 bytes (8 sectors).
 Each directory entry is 288 bytes.
@@ -97,7 +97,7 @@ HBFS4_EXTENT_MAX = ((BLOCK_SIZE - HBFS4_EXTENT_HDR
                      - HBFS4_RUN_CHECKSUM_BYTES) // HBFS4_EXTENT_RECORD)
 
 # A 2048 MiB image has 523727 complete 4 KB data blocks after the metadata
-# (data starts at LBA 4481). Declaring 524288 made the last 561 blocks point
+# (data starts at LBA 8866). Declaring 524288 made the last 561 blocks point
 # past the end of the image.
 MIN_BLOCKS = 64
 TOTAL_BLOCKS = 523727
@@ -377,6 +377,11 @@ class FSImage:
         if len(existing_sb) == SECTOR_SIZE:
             magic = struct.unpack_from('<I', existing_sb, 0)[0]
             stored_version = struct.unpack_from('<I', existing_sb, 4)[0]
+            if magic == HBFS4_MAGIC and (
+                    struct.unpack_from('<I', existing_sb, 60)[0] & 8 or
+                    struct.unpack_from('<I', existing_sb, 128)[0]):
+                self.img.close()
+                raise SystemExit("Error: encrypted HBFS volume refused; no changes made")
             if magic == HBFS_MAGIC and (
                     struct.unpack_from('<I', existing_sb, 48)[0] & 4 or
                     (stored_version == 3 and
@@ -897,77 +902,28 @@ class FSImage:
 # ============================================================
 
 TEXT_FILES = {
-    "readme.txt": """\
-Mellivora OS v8.5.0 - Expanded Graphics, Audio & I/O
-==========================================
+    "readme.txt": """Mellivora/OS 16.1 development build
+Honey Badger Universe LLC
 
-Welcome to Mellivora OS, a 32-bit protected mode operating system
-built from scratch in x86 assembly language.
+Start in HB Lair. Type help, or help followed by a command.
+Use dir /bin to browse programs and dir /games to find games.
+Try neofetch for machine information. Use cd / to return to the root.
+Create a note with write note.txt and finish with an empty line.
+Read it with cat note.txt. Live sessions disappear at shutdown.
 
-Features:
-  * 32-bit protected mode with flat memory model
-  * Bitmap page allocator (malloc/free/realloc)
-  * ATA PIO disk driver with LBA48 (up to 128 PB)
-  * HBFS filesystem with 252-character filenames
-  * VGA 80x25 text mode with 16 colors and scrolling
-  * PS/2 keyboard with scancode translation
-  * PIT timer at 100 Hz with preemptive multitasking
-  * 80 syscalls via INT 0x80
-  * Priority-based scheduler (4 levels, 64 tasks)
-  * POSIX-style signals (SIGINT, SIGKILL, SIGTERM, etc.)
-  * Process groups and job control
-  * Interactive shell with 50+ commands
-  * Enhanced line editing (Ctrl+A/E/U/W/L)
-  * Tab completion, 128-entry history, Ctrl+C abort
-  * Program execution (flat 32-bit & ELF binaries)
-  * Ring 0/Ring 3 privilege separation with TSS
-  * Full TCP/IP networking stack (RTL8139)
-  * Standalone framebuffer graphics
-  * TCC C compiler (compile & run C programs)
-  * Batch file / script execution
-  * Full-screen text editor (edit)
-  * Calendar, calculator, and games
-
-Directory Structure:
-  /bin      - Utility programs (edit, calc, sort, grep, etc.)
-  /games    - Games (snake, tetris, 2048, life, etc.)
-  /apps     - package registration links
-  /samples  - C source code samples for the TCC compiler
-  /docs     - Documentation and text files
-
-Type 'help' for a list of commands.
-Type 'set PATH /bin:/games' to configure program search path.
-
-Serial Console (COM1):
-  Mellivora includes a bidirectional serial port driver on COM1
-  at 115200 baud, 8N1.  This enables host communication from
-  inside the OS, which is useful for logging, debugging, file
-  transfer, and remote control.
-
-  QEMU quick-start:
-    qemu-system-i386 ... -serial tcp::4555,server=on,wait=off
-  Then on the host:  nc localhost 4555
-  Or for a PTY:      qemu-system-i386 ... -serial pty
-
-  Shell utility (in /bin):
-    serial              Interactive serial terminal (Esc to quit)
-    serial send <text>  Send a line of text out the serial port
-
-  Syscalls for programs:
-    SYS_SERIAL    (28) - Write string to COM1  (EBX = string ptr)
-    SYS_SERIAL_IN (33) - Non-blocking read     (EAX = char or -1)
-
-  Use cases:
-    * Debug logging  - print trace messages from programs
-    * Remote shell   - pipe serial to a terminal on the host
-    * File transfer  - send/receive data to/from host tools
-    * Automated test - script QEMU + nc to drive the OS
-    * Data export    - dump computation results to the host
-
-Mellivora don't care - it just runs!
+Normal disks are unencrypted. Never format a disk to recover it.
+The experimental crypt command is only for throwaway test disks.
+Guides: https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS
 """,
 
     "license.txt": """\
+Mellivora/OS 16.1
+Original OS code is GPL-3.0-only. See gpl3.txt for the full terms.
+Earlier grants remain valid for the code they covered.
+See legacy.txt and notices.txt for separate grants and components.
+Source: https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS
+
+Historical notice from earlier images follows.
 MIT License
 
 Copyright (c) 2024 Honey Badger Universe LLC
@@ -1169,6 +1125,23 @@ ROOT_PROGRAMS = {'perm_test', 'hostile_test', 'handle_test', 'dirperm_test', 'cp
 ROOT_PROGRAM_SUFFIXES = ('_test',)
 
 
+def media_notices():
+    root = os.path.dirname(os.path.abspath(__file__))
+    for dest, source in (("gpl3.txt", "LICENSE"), ("legacy.txt", "LICENSE-MIT-LEGACY"),
+                         ("notices.txt", "c/prog/universal/NOTICE.md"),
+                         ("sodium.txt", "c/crypto/libsodium/LICENSE")):
+        with open(os.path.join(root, source), "rb") as stream:
+            yield dest, stream.read()
+
+
+def development_program(name):
+    """Keep regression workloads and intentionally malformed loaders off media."""
+    return (name.endswith("test") or name.startswith(("hbx_", "pe_", "fi_", "vmtest"))
+            or name in {"cprog", "crashdiv", "fragmake", "heapbig", "osmoke",
+                        "stack_overflow", "stale_probe", "stale_write", "svcfail",
+                        "svcflaky", "svcgood", "svcok", "svcstub", "threadmore", "mvprobe"})
+
+
 def installs_at_root(prog_name: str) -> bool:
     return (prog_name in ROOT_PROGRAMS
             or prog_name.endswith(ROOT_PROGRAM_SUFFIXES))
@@ -1193,6 +1166,9 @@ def main():
         sys.exit(1)
 
     args = list(sys.argv[1:])
+    installer = "--installer" in args
+    if installer:
+        args.remove("--installer")
     version = None
     if '--version' in args:
         i = args.index('--version')
@@ -1247,7 +1223,8 @@ def main():
     }
     for prog_name in sorted(
             fname[:-4] for fname in os.listdir(programs_dir)
-            if fname.endswith('.bin') and installs_at_root(fname[:-4])):
+            if fname.endswith('.bin') and installs_at_root(fname[:-4])
+            and not (installer and development_program(fname[:-4]))):
         root_bin = os.path.join(programs_dir, prog_name + '.bin')
         if os.path.isfile(root_bin):
             with open(root_bin, 'rb') as f:
@@ -1261,6 +1238,8 @@ def main():
     # Add text files to appropriate directories
     doc_files = {'readme.txt', 'license.txt', 'notes.txt', 'todo.txt'}
     for filename, content in TEXT_FILES.items():
+        if installer and filename in {"script.bat", "notes.txt", "todo.txt"}:
+            continue
         data = content.encode('ascii')
         if filename in doc_files:
             fs.add_file(filename, data, directory="docs")
@@ -1271,10 +1250,16 @@ def main():
             # Other text files (poem.txt etc.) in docs
             fs.add_file(filename, data, directory="docs")
 
+    if installer:
+        for name, data in media_notices():
+            fs.add_file(name, data, directory="docs")
+
     # Add binary programs
     if os.path.isdir(programs_dir):
         for fname in sorted(os.listdir(programs_dir)):
             if fname.endswith('.bin'):
+                if installer and development_program(fname[:-4]):
+                    continue
                 fpath = os.path.join(programs_dir, fname)
                 mtime = os.path.getmtime(fpath)
                 src_path = os.path.join(programs_dir, fname[:-4] + '.asm')

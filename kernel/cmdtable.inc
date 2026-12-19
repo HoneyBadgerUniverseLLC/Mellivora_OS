@@ -415,8 +415,8 @@ det_acpi:
         db "  DSDT that shutdown writes. ACPI is taken over at boot, so those", 0x0A
         db "  registers are this kernel's, not the firmware's.", 0x0A, 0
 sum_quota: db "How much disk each user holds, and what the ceiling is", 0
-sum_key: db "Named in-memory secrets: add, list, delete", 0
-sum_crypt: db "Report retirement of experimental volume encryption", 0
+sum_key: db "Named secrets the volume cipher reads: add, list, delete", 0
+sum_crypt: db "Encrypt the volume (AES-256-XTS) and open it with a stored key", 0
 sum_sett: db "The configuration store: typed values under \Registry", 0
 det_sett:
         db "sett set PATH NAME u32 N|str TEXT|bin HEX|secret HEX", 0x0A
@@ -436,8 +436,11 @@ det_key:
         db "  are forgotten at reboot. A secret is never printed back.", 0x0A
         db 0
 det_crypt:
-        db "crypt: retired from standard 16.0.0; no volume changes.", 0x0A
-        db "  Encrypted media is refused. See Experiment/Encryption.", 0x0A, 0
+        db "crypt status | crypt format KEY confirm | crypt unlock KEY", 0x0A
+        db "  format destroys the volume and stamps it with KEY from the store;", 0x0A
+        db "  every 4 KiB block from the end of the journal up is AES-256-XTS.", 0x0A
+        db "  A volume whose key is missing is refused, not formatted.", 0x0A
+        db 0
 det_quota:
         db "quota [set UID BLOCKS | rebuild]", 0x0A
         db "  Show the per-user accounting: blocks held and the ceiling,", 0x0A
@@ -844,7 +847,7 @@ det_shift:
 help_all_word: db "all", 0
 read_default_name: db "REPLY", 0
 msg_exit_hint: db "  exit ends a script or function; use shutdown or reboot to leave Mellivora.", 0x0A, 0
-help_title: db "HB Lair v16.0 commands:", 0x0A, 0
+help_title: db "HB Lair v16.1 commands:", 0x0A, 0
 msg_did_you_mean: db "  Did you mean '", 0
 msg_quote_end: db "'?", 0x0A, 0
 msg_unknown_pre: db "Unknown command '", 0

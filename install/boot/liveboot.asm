@@ -38,8 +38,10 @@ start:
         cld
         mov [boot_drive], dl
 
-        mov si, msg_banner
-        call print
+        ; Clear firmware chatter once. Preserve a later chainload error.
+        mov ax, 3
+        int 0x10
+        cld
 
         ; ---- Boot menu ------------------------------------------------
 boot_select:
@@ -786,6 +788,23 @@ put_char:
 boot_menu:
         mov si, msg_menu
         call print
+        cmp byte [menu_key_char], 0
+        jne .menu_wait
+        ; Apply colour to the initial 80-column VGA menu.
+        push es
+        mov ax, 0xB800
+        mov es, ax
+        mov di, 1
+        mov cx, 80 * 7
+.header:
+        mov byte [es:di], 0x1F
+        cmp byte [es:di-1], 219
+        jne .next
+        mov byte [es:di], 0x1E
+.next:
+        add di, 2
+        loop .header
+        pop es
 .menu_wait:
         xor ah, ah
         int 0x16                        ; AL = ASCII
@@ -865,7 +884,6 @@ hd_dap_lba:   dq 0
 ;-----------------------------------------------------------------------
 ; data
 ;-----------------------------------------------------------------------
-msg_banner:   db "Mellivora live boot", 13, 10, 0
 msg_kernel_ok: db "kernel loaded", 13, 10, 0
 msg_arc_ok:    db "archive loaded", 13, 10, 0
 msg_go:        db "starting", 13, 10, 0
@@ -873,7 +891,13 @@ msg_nokernel:  db "live boot failed: KERNEL.BIN not found or unreadable, status 
 msg_noarc:     db "live boot failed: LIVE.ARC not found or unreadable, status 0x", 0
 name_kernel:   db "KERNEL.BIN", 0
 name_arc:      db "LIVE.ARC", 0
-msg_menu:      db "  Mellivora OS", 13, 10
+msg_menu:      db 13,10
+               db "    ",219,219,"  ",219,219," ",219,219,219,219,219,13,10
+               db "    ",219,219,"  ",219,219," ",219,219,"  ",219,219,"    Mellivora/OS 16.1   /   Development",13,10
+               db "    ",219,219,219,219,219,219," ",219,219,219,219,219,13,10
+               db "    ",219,219,"  ",219,219," ",219,219,"  ",219,219,"    Honey Badger Universe LLC",13,10
+               db "    ",219,219,"  ",219,219," ",219,219,219,219,219,13,10,13,10
+               db "  Choose Try for a temporary session in memory.",13,10,13,10
                db "  1. Try Mellivora OS", 13, 10
                db "  2. Install Mellivora OS", 13, 10
                db "  3. System Diagnostics", 13, 10

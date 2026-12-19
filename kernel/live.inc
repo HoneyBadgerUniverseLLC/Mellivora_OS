@@ -170,6 +170,24 @@ live_populate:
         cmp eax, [live_arc_size]
         ja .lp_bad
 .lp_no_bounds:
+        ; The live RAM session needs fi_io for installer fault tests.
+        ; Omit only /bin/fi_io from both disk creation and disk verification.
+        cmp byte [live_install_progress], 0
+        jne .lp_disk
+        cmp byte [live_verify_only], 0
+        je .lp_include
+.lp_disk:
+        cmp dword [.lp_type], 1
+        jne .lp_include
+        cmp word [esi], 0x0504       ; four parent bytes, five name bytes
+        jne .lp_include
+        cmp dword [edi], '/bin'
+        jne .lp_include
+        cmp dword [ebp], 'fi_i'
+        jne .lp_include
+        cmp byte [ebp + 4], 'o'
+        je .lp_advance
+.lp_include:
 
         ; chdir to the parent (absolute or relative), then create the entry.
         mov dword [.lp_reason], 5

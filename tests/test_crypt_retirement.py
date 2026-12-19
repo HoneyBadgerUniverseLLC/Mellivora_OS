@@ -1,8 +1,8 @@
-"""Retired encrypted-volume formats must refuse mount and remain untouched.
+"""Legacy encrypted v3 formats must refuse mount and remain untouched.
 
 Fixtures are independently constructed v3 headers with opaque payload sectors;
 they exercise refusal before interpreting the payload, not AES correctness.
-The original encryption round-trip is archived under Experiment/Encryption.
+The opt-in v4 round trip runs separately in test_crypt_v4.py.
 """
 import hashlib
 import os
@@ -19,7 +19,7 @@ import populate
 
 MARK = "RETIREMENT_PLAINTEXT_PROBE"
 REFUSAL = "HBFS: encrypted volume refused; not mounted"
-RETIRED = "crypt: retired from standard 16.0.0"
+REFUSED = "crypt: the format failed"
 KEY = "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F"
 SB = populate.HBFS_SUPERBLOCK_LBA * 512
 
@@ -78,10 +78,11 @@ def main():
             subprocess.run([sys.executable, str(ROOT / "tools/fsck_hbfs.py"),
                             str(plain), "--strict"], check=True)
             log = guest(plain, work, f"plain-{version}", f"key add volkey {KEY}",
-                        "--then", "crypt format volkey confirm",
+                        "--then", "crypt format volkey cancel",
                         "--then", "cat keep.txt", "--expect", MARK)
-            assert "key: stored" in log and RETIRED in log, log
-            print(f"PASS normal v{version}: mounted, file readable, crypt format harmless", flush=True)
+            expected = REFUSED if version == 3 else "this destroys the volume"
+            assert "key: stored" in log and expected in log, log
+            print(f"PASS normal v{version}: mounted, file readable, unconfirmed format harmless", flush=True)
 
         for kind in ("feature", "legacy"):
             disk = work / f"encrypted-{kind}.img"
@@ -115,12 +116,12 @@ def main():
             log = guest(disk, work, kind, "cat keep.txt", "--then",
                         f"key add volkey {KEY}", "--then", "crypt status",
                         "--then", "crypt format volkey confirm", "--then",
-                        "crypt unlock volkey", "--expect", RETIRED, "--reject", MARK)
+                        "crypt unlock volkey", "--expect", REFUSED, "--reject", MARK)
             assert REFUSAL in log, log
             assert "key: stored" in log, log
             assert digest(disk) == before, "refused image was modified"
             print(f"PASS {kind}: kernel, fsck and populator refused; byte-identical", flush=True)
-    print("PASS encrypted-volume retirement and normal v3/v4 compatibility")
+    print("PASS legacy encrypted-volume refusal and normal v3/v4 compatibility")
 
 
 if __name__ == "__main__":

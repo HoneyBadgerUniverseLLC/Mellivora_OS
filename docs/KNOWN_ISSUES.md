@@ -1,14 +1,14 @@
-# Known issues — Mellivora 16.0.0
+# Known issues and operational limits
 
-This is the open-issue list for the 16.0.0 release candidate. It is deliberately short:
-anything that is fixed has its own entry in [CHANGELOG](../CHANGELOG.md) and the
-qualification ledger ([release notes](release-16/RELEASE-NOTES.md)).
+[Published 16.0.0 record](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/blob/v16.0.0/docs/KNOWN_ISSUES.md) · [16.1 assessment](ASSESSMENT-16.1.md) · [Report a problem](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/issues)
 
-Severity is about the effect on a user of the release, not about how hard the
-fix is. `HIGH` items normally block publication. `MEDIUM` and `LOW` items may
-ship if documented here.
+## Before you test
 
-## Open
+Use an isolated x86 VM with a backed-up or disposable disk. A live session is temporary. A fresh installation erases the destination. Version 16.1 is a development branch.
+
+### Experimental v4 encryption
+
+The test interface accepts visible hex input. Root filenames and allocation metadata remain readable. There is no in-place migration, authenticated data protection or validated recovery across every failure point. Use dummy keys and disposable images only. See [HBFS 16.1](HBFS-16.1.md).
 
 ### EXPERIMENTAL — physical PC support
 
@@ -42,12 +42,7 @@ Keyboard repeat is functional but slow in the PS/2 control. The desktop experime
 
 ### Qualification boundaries
 
-The December 17 practical installation, shell, task-lifetime, HBFS and
-fault-recovery checks cover their identified development commits. The
-16.0 candidate requires focused final artifact checks. Long-duration,
-full strict CI and bare-metal qualification are separate; see the
-release notes. F8 maintenance mode is not included: the initial
-trial failed and is deferred rather than advertised.
+The [16.0.0 release](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v16.0.0) records final qualification against its source commit. A passing result on that tag does not qualify this branch. F8 maintenance mode remains deferred.
 
 ### MEDIUM — a directory whose own block is marked free is not repaired
 

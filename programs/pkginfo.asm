@@ -141,9 +141,9 @@ print_uint:
 banner:    db 'Mellivora OS - System Information', 10
            db '=================================', 10, 0
 lbl_os:    db 'OS:       ', 0
-val_os:    db 'Mellivora "Expanded"', 10, 0
+val_os:    db 'Mellivora/OS', 10, 0
 lbl_ver:   db 'Version:  ', 0
-val_ver:   db '8.5.0', 10, 0
+val_ver:   db '16.1.0', 10, 0
 lbl_arch:  db 'Arch:     ', 0
 val_arch:  db 'x86 (i686, Pentium 4) 32-bit protected mode', 10, 0
 lbl_host:  db 'Host:     ', 0
@@ -153,7 +153,7 @@ str_kb_free:  db ' KB free', 10, 0
 lbl_up:    db 'Uptime:   ', 0
 str_secs:  db ' s', 10, 0
 footer:
-        db 10, 'Report bugs at https://github.com/James-HoneyBadger/Mellivora_OS', 10, 0
+        db 10, 'Report bugs at https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/issues', 10, 0
 env_host:  db 'HOSTNAME', 0
 
 free_pages: dd 0

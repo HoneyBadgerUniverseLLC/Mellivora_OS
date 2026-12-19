@@ -77,4 +77,4 @@ Booting the installed disk shows nothing
     that only offers UEFI.
 
 More documentation is in the /docs directory of this disc and at
-https://github.com/James-HoneyBadger/Mellivora_OS
+https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS

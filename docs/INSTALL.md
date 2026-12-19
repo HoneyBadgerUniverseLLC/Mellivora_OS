@@ -1,14 +1,17 @@
 # Mellivora OS — Installation & Build Guide
 
-## Overview
+## Pick a starting point
 
-Mellivora OS is a bare-metal, from-scratch 32-bit protected-mode operating
-system built from NASM assembly and freestanding C. It targets BIOS-bootable
-x86 hardware; the primary qualification environment is QEMU. Physical compatibility is not established for every target.
+For a downloaded ISO, follow [first boot and disk installation](FIRST_BOOT.md). You only need a BIOS x86 VM. The build toolchain below is for compiling the OS from source.
 
-This guide covers everything you need to build, run, and test the OS.
+| Goal | Build from the repository root | Result |
+| --- | --- | --- |
+| Develop or run regression programs | `make full` then `make run` | Developer disk with test commands |
+| Try the live environment | `make live LIVE_ISO=trial.iso` | Temporary RAM session or native installer |
+| Build prepared installer discs | `make iso iso-lite` | Full and smaller fixed-size disk payloads |
+| Check a change | `make lint` then `make check-strict` | Source checks followed by guest tests |
 
----
+Use a fresh checkout for release work. Test images can contain intentionally failing programs. Fresh installer images omit them. Neither installer converts a disk to encrypted HBFS.
 
 ## Prerequisites
 
@@ -153,7 +156,7 @@ Debian/Ubuntu instructions above. Native Windows builds are not supported.
 ### Quick Start
 
 ```bash
-git clone https://github.com/James-HoneyBadger/Mellivora_OS.git
+git clone --branch feature/16.1-hbfs-encryption https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS.git
 cd Mellivora_OS
 make full
 ```
@@ -300,11 +303,8 @@ if the target is correct (Escape cancels before any writes). When it reports
 `Installation complete.` boot the target:
 
 ```bash
-qemu-system-i386 "$(python3 tools/machine_profiles.py --qemu-flags)" \
-  -drive file=mellivora-install-target.img,format=raw,if=ide -boot c
+qemu-system-i386 -machine pc -cpu qemu32,family=15,model=2,stepping=7 -m 512 -nic none -drive file=mellivora-install-target.img,format=raw,if=ide -boot c
 ```
-
-(Quote that substitution: the CPU model string carries spaces and parentheses.)
 
 `tests/test_iso.py --end-to-end` performs the whole cycle unattended and
 asserts that the target matches the image and boots.
@@ -379,71 +379,17 @@ LBA 8866+       ~2 GB       Data blocks (4 KB each)
 
 ### On-Disk Directory Structure
 
-The `populate.py` script creates 5 subdirectories and places the curated runtime file set (generated programs + 44 samples + docs):
+Both installer paths include utilities in `/bin`, games in `/games`, shared libraries in `/lib` and a short introduction in `/docs/readme.txt`. The image-based installer also includes `/samples`. The live archive carries the boot components used for native installation.
 
-```text
-/
-├── bin/           Utility programs (hello, edit, grep, sort, tcc, ...)
-├── games/         Games (snake, tetris, galaga, pacman, mine, ...)
-├── apps/          Package registration links
-├── samples/       C, Perl, and BASIC source files (hello.c, fib.c, hello.pl, hello.bas, ...)
-├── docs/           5 text files (readme, license, notes, todo, poem)
-└── script.bat     Example batch script
-```
+The developer image additionally includes test commands and `script.bat`. The media filter operates during packaging. It never scans an existing user disk to delete files.
 
 ---
 
-## Writing to Real Hardware
+## Physical hardware status
 
-> **⚠ WARNING:** Writing to a real disk will **destroy all data** on that disk.
-> Only do this on a dedicated test machine or USB drive.
+Physical installation remains unqualified. Use a BIOS x86 VM for normal testing. The system needs FXSR, SSE and SSE2. The default test profile uses 512 MiB RAM, VGA text mode and IDE storage. UEFI-only boot, arbitrary USB controllers and SATA configurations are outside that profile.
 
-### Requirements
-
-- Pentium 4 or later (FXSR + SSE + SSE2; a part without them is refused at boot)
-- IDE or SATA disk / USB drive with BIOS legacy boot
-- 512 MiB RAM recommended, matching the default QEMU test profile; lower-memory configurations require separate qualification
-- PS/2 keyboard (USB works if BIOS provides PS/2 emulation)
-- VGA-compatible display
-
-There are two routes: install from the disc, or write the image directly.
-
-#### Route 1: install from the disc (recommended)
-
-1. Build the disc with `make iso`.
-2. Boot the machine (or VM) from the CD/DVD drive.
-3. Choose the target hard disk in the installer, type `YES`, and wait for
-   `Installation complete.`
-4. Remove the disc and boot from the hard disk.
-
-The installer copies `MELLIVORA.IMG` byte for byte, so the result is identical
-to a directly written image, and it never touches a disk you did not select.
-
-#### Route 2: write the image directly
-
-```bash
-# Identify your target device
-lsblk
-
-# Write the image (TRIPLE-CHECK the device name!)
-sudo dd if=mellivora.img of=/dev/sdX bs=1M status=progress
-sync
-```
-
-"USB Boot" applies to route 2 only: the image written with `dd` starts with a
-plain MBR boot sector, so a USB stick written this way boots on BIOS systems.
-The installer disc itself uses 2048-byte CD sectors and should be booted as a
-CD-ROM (or through a loader such as Ventoy that emulates one), not written raw
-to a stick.
-
-1. Write `mellivora.img` to a USB drive with `dd`
-2. Enter BIOS setup (usually F2, DEL, or F12)
-3. Enable "Legacy Boot" or "CSM" mode
-4. Set the USB drive as the first boot device
-5. Save and reboot
-
-> **Note:** UEFI-only systems (no CSM) will **not** boot Mellivora — it uses a
-> traditional MBR boot sector and BIOS-style boot flow.
+Keep the optical ISO and the USB disk image distinct. The ISO uses El Torito CD boot and 2048-byte optical sectors. The USB image uses BIOS disk boot. See [known hardware issues](KNOWN_ISSUES.md) for observations from previous experiments.
 
 ### VirtualBox / VMware / UTM
 
@@ -465,7 +411,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (tree version: v16.0.0)
+├── CHANGELOG.md            Version history (tree version: v16.1.0)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)

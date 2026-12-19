@@ -26,7 +26,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from populate import GAME_PROGRAMS, installs_at_root  # noqa: E402
+from populate import GAME_PROGRAMS, installs_at_root, development_program, TEXT_FILES, media_notices  # noqa: E402
 
 MAGIC = b"MVAR"
 
@@ -66,7 +66,16 @@ def build(programs_dir: str, out_path: str) -> None:
         f[:-4] for f in os.listdir(programs_dir)
         if f.endswith(".bin") and os.path.isfile(os.path.join(programs_dir, f))
     )
+    entries.append(("/", "docs", 0, b""))
+    add_file("/docs", "readme.txt", TEXT_FILES["readme.txt"].encode("ascii"))
+    add_file("/docs", "license.txt", TEXT_FILES["license.txt"].encode("ascii"))
+    for dest, data in media_notices():
+        add_file("/docs", dest, data)
     for name in names:
+        # The installer failure tests arm this from the RAM session.
+        # live_populate excludes the helper from the destination disk.
+        if development_program(name) and name != "fi_io":
+            continue
         parent = classify(name)
         path = os.path.join(programs_dir, name + ".bin")
         with open(path, "rb") as f:

@@ -244,6 +244,8 @@ ordinary entry with its own size and blocks.
 
 ## 8. Encryption
 
+**16.1 development.** See [the implemented v4 layout and limitations](../HBFS-16.1.md). The historical proposal below describes additional goals, including key wrapping, that are outside the current implementation.
+
 **Standard 16.0.0:** volume encryption is retired to [Experiment/Encryption](../../Experiment/Encryption). The design below is historical research, not a supported release feature. The standard kernel, host populator and fsck refuse encrypted v3 volumes. Do not reformat a volume to recover it.
 
 | Scope | Key | Notes |

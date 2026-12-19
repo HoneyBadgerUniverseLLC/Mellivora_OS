@@ -56,7 +56,7 @@ brew install nasm qemu make python3 llvm
 ### Initial build
 
 ```bash
-git clone https://github.com/James-HoneyBadger/Mellivora_OS.git
+git clone https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS.git
 cd Mellivora_OS
 make full   # build everything
 make run    # launch in QEMU

@@ -227,8 +227,11 @@ def v4_checksum_report(f):
     yield from walk(HBFS_ROOT_DIR_START, HBFS_ROOT_DIR_BLOCKS, "/", 1, set())
 
 
-def retired_encryption(sb: bytes) -> bool:
-    """Recognize the v3 feature bit or exact legacy cipher marker."""
+def encrypted_volume(sb: bytes) -> bool:
+    """Refuse encrypted v4 and legacy v3 before any repair."""
+    if len(sb) >= 132 and struct.unpack_from("<I", sb, 0)[0] == HBFS4_MAGIC:
+        return bool(struct.unpack_from("<I", sb, 60)[0] & 8 or
+                    struct.unpack_from("<I", sb, 128)[0])
     return (len(sb) >= 100 and struct.unpack_from("<I", sb, 0)[0] == HBFS_MAGIC
             and (bool(struct.unpack_from("<I", sb, 48)[0] & 4)
                  or (struct.unpack_from("<I", sb, 4)[0] == 3
@@ -248,7 +251,7 @@ def complain_checksums(image: str) -> int:
             print(f"  ERROR  cannot read the superblock at LBA {HBFS_SUPERBLOCK_LBA}")
             return 1
         magic = struct.unpack_from("<I", sb, 0)[0]
-        if retired_encryption(sb):
+        if encrypted_volume(sb):
             print("  ERROR  encrypted HBFS volume refused")
             return 1
         if magic == HBFS_MAGIC:
@@ -381,7 +384,7 @@ class Fsck:
             self.error(f"bad superblock magic 0x{magic:08X} "
                        "(expected 'HBFS' or 'HBF4')")
             return root_lba
-        if retired_encryption(sb):
+        if encrypted_volume(sb):
             self.error("encrypted HBFS volume refused")
             return root_lba
         self.v4 = magic == HBFS4_MAGIC

@@ -67,32 +67,51 @@ stage2_entry:
         ; Boot splash - set blue background
         mov ax, 0x0003          ; Set 80x25 text mode (clear screen)
         int 0x10
-        ; Write a colored title bar
+        ; Use VGA attributes for an amber HB monogram, no bitmap driver needed.
+        cld
         push es
         mov ax, 0xB800
         mov es, ax
         xor di, di
-        mov cx, 80
-        mov ax, 0x1F20          ; White on blue, space
+        mov cx, 80 * 9
+        mov ax, 0x1120
         rep stosw
-        ; Write title text
-        mov di, 20 * 2          ; Column 20
+        mov si, splash_mark
+        mov di, (2 * 80 + 12) * 2
+        mov dx, 5
+.mark_row:
+        mov cx, 13
+.mark_cell:
+        lodsb
+        mov ah, 0x1E
+        test al, al
+        jz .mark_blank
+        mov al, 0xDB
+        jmp .mark_draw
+.mark_blank:
+        mov al, ' '
+.mark_draw:
+        stosw
+        loop .mark_cell
+        add di, (80 - 13) * 2
+        dec dx
+        jnz .mark_row
+        mov di, (3 * 80 + 30) * 2
         mov si, splash_title
         mov ah, 0x1F
-.splash:
-        lodsb
-        cmp al, 0
-        je .splash_done
-        stosw
-        jmp .splash
+        call splash_line
+        mov di, (5 * 80 + 30) * 2
+        mov si, splash_publisher
+        mov ah, 0x1B
+        call splash_line
 .splash_done:
         mark16 0, 'A'          ; splash drawn
         pop es
 
         mov ah, 0x02
         xor bh, bh
-        mov dh, 1
-        mov dl, 4
+        mov dh, 10
+        mov dl, 0
         int 0x10
 
         mov si, msg_stage2
@@ -533,7 +552,22 @@ msg_load_kern:  db "Loading kernel", 0
 msg_ok:         db " OK", 0
 msg_load_fail:  db "Kernel load fail!", 0
 msg_pmode:      db "Entering protected mode...", 0
-splash_title:   db "Mellivora OS - Booting...", 0
+splash_line:
+        lodsb
+        test al, al
+        jz .done
+        stosw
+        jmp splash_line
+.done:
+        ret
+splash_title: db "Mellivora/OS 16.1   /   Development", 0
+splash_publisher: db "Honey Badger Universe LLC", 0
+splash_mark:
+        db 1,1,0,0,1,1,0,1,1,1,1,1,0
+        db 1,1,0,0,1,1,0,1,1,0,0,1,1
+        db 1,1,1,1,1,1,0,1,1,1,1,1,0
+        db 1,1,0,0,1,1,0,1,1,0,0,1,1
+        db 1,1,0,0,1,1,0,1,1,1,1,1,0
 
 ;---------------------------------------
 ; GDT for 32-bit protected mode

@@ -1,4 +1,8 @@
-# Mellivora OS — Roadmap to a Windows 2000-class system
+# Mellivora/OS long-term research roadmap
+
+For the current shell-first system, see [the documentation index](README.md) and [16.1 assessment](ASSESSMENT-16.1.md). The workstation goals below extend beyond the current release. Burrows remains archived.
+
+## Workstation objectives
 
 This is the working plan for turning Mellivora into a system that a 2000-era user
 or administrator could sit down at and do the same jobs with it that they did with

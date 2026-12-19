@@ -400,7 +400,7 @@ msg_help:       db "Built-in commands:", 0x0A,
                 db "  help        Show this help", 0x0A,
                 db "  exit/quit   Exit shell", 0x0A,
                 db "Other commands are searched on the filesystem.", 0x0A, 0
-msg_uname:      db "Mellivora OS v9.0 x86 (protected mode)", 0x0A, 0
+msg_uname:      db "Mellivora OS v16.1.0 x86 (protected mode)", 0x0A, 0
 msg_no_history: db "(no history)", 0x0A, 0
 err_cd:         db "vsh: cd: no such directory", 0x0A, 0
 err_no_home:    db "vsh: cd: no $HOME defined", 0x0A, 0

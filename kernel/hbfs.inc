@@ -107,6 +107,8 @@ HBFS_DT_MAX_DEPTH      equ 16           ; a tree deeper than this is refused
 
 hbfs_init:
         pushad
+        mov dword [hbfs_crypt_on], 0
+        mov dword [hbfs_locked], 0
 
         ; Nothing is mounted until a volume passes every check below. Every
         ; mutation path refuses to write while this is clear, and a volume
@@ -177,11 +179,11 @@ hbfs_init:
         ; The exact legacy dword 1 overlaps the ordinary ASCII label; do not
         ; interpret an arbitrary nonzero label as an encryption marker.
         mov eax, [hbfs_super_buf + HBFS_SB_FEATURES]
-        test eax, HBFS_FEAT_CRYPT
+        test eax, 4 ; legacy v3 cipher
         jnz .encrypted_refused
         cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         jne .plain_features
-        cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], 1
+        cmp dword [hbfs_super_buf + 96], 1
         je .encrypted_refused
 .plain_features:
         test eax, ~(HBFS_FEAT_PERMS | HBFS_FEAT_XATTR)
@@ -246,7 +248,7 @@ hbfs_init:
         ; build does not know changes how the volume must be written, and
         ; mounting it read-write would corrupt it.
         mov eax, [hbfs_super_buf + HBFS4_OFF_FEATURES]
-        test eax, ~(HBFS4_FEATURE_EXTENTS | HBFS4_FEATURE_JOURNAL | HBFS4_FEATURE_SNAPSHOT)
+        test eax, ~(HBFS4_FEATURE_EXTENTS | HBFS4_FEATURE_JOURNAL | HBFS4_FEATURE_SNAPSHOT | HBFS4_FEAT_CRYPT)
         jnz .bad_features
 
         ; The layout is v3's, and this build addresses blocks in 32 bits.
@@ -280,6 +282,10 @@ hbfs_init:
         ; The superblock's CRC is what says the geometry above is real.
         call hbfs_verify_superblock
         jc  .bad_checksum
+
+        ; Verify the key before replay or any data access.
+        call hbfs_crypt_load
+        jc .encrypted_refused
 
         ; Journal state. A dirty log is replayed with the same undo pass the
         ; v3 path uses: its records carry their own CRC, and the pre-images
@@ -374,9 +380,9 @@ hbfs_init:
         mov esi, msg_hbfs_bad_features
         jmp .refuse
 .encrypted_refused:
-        mov esi, msg_hbfs_crypt_retired
+        mov esi, msg_hbfs_crypt_refused
         call serial_print
-        mov esi, msg_hbfs_crypt_retired
+        mov esi, msg_hbfs_crypt_refused
         jmp .refuse
 
 .v3_snap_bad:
@@ -387,6 +393,7 @@ hbfs_init:
         mov dword [hbfs_mounted], 0
         mov esi, msg_hbfs_root_err
 .refuse:
+        mov dword [hbfs_crypt_on], 0
         ; Nothing may allocate against, or write to, a volume that was refused.
         mov dword [hbfs_mounted], 0
         mov dword [hbfs_read_only], 0
@@ -437,6 +444,8 @@ hbfs_format:
         pushad
         cld
 
+        mov dword [hbfs_crypt_on], 0
+        mov dword [hbfs_locked], 0
         ; The standard formatter always creates a checksummed v4 volume.
         mov edi, hbfs_super_buf
         mov ecx, 512 / 4
@@ -476,6 +485,12 @@ hbfs_format:
         mov dword [edi + 0], HBFS4_MAGIC
         mov dword [edi + 4], HBFS4_VERSION
         mov dword [edi + HBFS4_OFF_FEATURES], HBFS4_FEATURE_EXTENTS | HBFS4_FEATURE_JOURNAL
+        cmp dword [hbfs_format_crypt], 0
+        je .fmt_ready
+        mov esi, name_buf2
+        call hbfs_crypt_mark
+        jc .fmt_fail
+.fmt_ready:
         call hbfs_write_superblock          ; stamp the CRC, then write
         jc .fmt_fail
 
@@ -575,6 +590,14 @@ hbfs_format:
         cmp  dword [hbfs_block_buf], HBFS4_MAGIC
         jne  .fmt_fail
 
+        ; Verify the entire stamped header, including the cipher fields.
+        mov esi, hbfs_super_buf
+        mov edi, hbfs_block_buf
+        mov ecx, 512 / 4
+        cld
+        repe cmpsd
+        jne .fmt_fail
+
         ; A fresh volume has an empty root: any working directory, cached
         ; directory and cached bitmap from the old volume point at blocks that
         ; no longer exist.
@@ -598,6 +621,7 @@ hbfs_format:
         ret
 
 .fmt_fail:
+        mov dword [hbfs_crypt_on], 0
         mov  dword [hbfs_mounted],      0
         mov  dword [hbfs_read_only],    0
         mov  dword [hbfs_total_blocks], 0
