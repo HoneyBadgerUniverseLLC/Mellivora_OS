@@ -45,8 +45,8 @@ Do not edit manually; run: python3 tools/generate_syscalls_json.py
 | 34 | SYS_STDIN_READ | Read piped stdin: EBX=buf -> EAX=bytes (-1 if none) |
 | 35 | SYS_YIELD | Cooperative yield: switch to next ready task |
 | 36 | SYS_MOUSE | Read mouse: -> EAX=x, EBX=y, ECX=buttons |
-| 37 | SYS_FRAMEBUF | Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=surfbuf) |
-| 38 | SYS_GUI | Burrows GUI: EBX=sub-function |
+| 37 | SYS_FRAMEBUF | Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=reserved) |
+| 38 | SYS_GUI | Reserved desktop ABI slot; returns -1 |
 | 39 | SYS_SOCKET | Create socket: EBX=type(1=TCP,2=UDP) -> EAX=fd |
 | 40 | SYS_CONNECT | Connect: EBX=fd ECX=ip EDX=port -> EAX=0/-1 |
 | 41 | SYS_SEND | Send: EBX=fd ECX=buf EDX=len -> EAX=bytes |
@@ -65,9 +65,9 @@ Do not edit manually; run: python3 tools/generate_syscalls_json.py
 | 54 | SYS_GETPID | Get PID: -> EAX=pid |
 | 55 | SYS_CLIPBOARD_COPY | Copy: EBX=buf ECX=len -> EAX=0 |
 | 56 | SYS_CLIPBOARD_PASTE | Paste: EBX=buf ECX=maxlen -> EAX=len |
-| 57 | SYS_NOTIFY | Notify: EBX=text EDX=color -> EAX=0 |
-| 58 | SYS_FILE_OPEN_DLG | Open dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name |
-| 59 | SYS_FILE_SAVE_DLG | Save dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name |
+| 57 | SYS_NOTIFY | Reserved desktop ABI slot; returns -1 |
+| 58 | SYS_FILE_OPEN_DLG | Retired desktop dialog; returns cancelled (EAX=0, ECX=0) |
+| 59 | SYS_FILE_SAVE_DLG | Retired desktop dialog; returns cancelled (EAX=0, ECX=0) |
 | 60 | SYS_PIPE_CREATE | Create pipe: -> EAX=pipe_id |
 | 61 | SYS_PIPE_WRITE | Write pipe: EBX=id ECX=buf EDX=len -> EAX=written |
 | 62 | SYS_PIPE_READ | Read pipe: EBX=id ECX=buf EDX=max -> EAX=read |
@@ -143,11 +143,11 @@ Do not edit manually; run: python3 tools/generate_syscalls_json.py
 | 132 | SYS_GETEGID | Getegid: -> EAX=egid |
 | 133 | SYS_ACCESS | Access:    EBX=path ECX=mode -> EAX=0/-1 |
 | 134 | SYS_PIPE2 | Pipe2:     EBX=pipefd[2] ECX=flags -> EAX=0/-1 |
-| 135 | SYS_SURFACE_CREATE | Create surface: EBX=w ECX=h EDX=x ESI=y -> EAX=surf_id/-1 |
-| 136 | SYS_SURFACE_COMMIT | Commit dirty:   EBX=id ECX=dx EDX=dy ESI=dw EDI=dh -> EAX=0/-1 |
-| 137 | SYS_SURFACE_DESTROY | Destroy:        EBX=surf_id -> EAX=0/-1 |
-| 138 | SYS_SURFACE_MOVE | Move:           EBX=id ECX=x EDX=y -> EAX=0/-1 |
-| 139 | SYS_SURFACE_RESIZE | Resize:         EBX=id ECX=w EDX=h -> EAX=0/-1 |
+| 135 | SYS_SURFACE_CREATE | Reserved desktop ABI slot; returns -1 |
+| 136 | SYS_SURFACE_COMMIT | Reserved desktop ABI slot; returns -1 |
+| 137 | SYS_SURFACE_DESTROY | Reserved desktop ABI slot; returns -1 |
+| 138 | SYS_SURFACE_MOVE | Reserved desktop ABI slot; returns -1 |
+| 139 | SYS_SURFACE_RESIZE | Reserved desktop ABI slot; returns -1 |
 | 140 | SYS_ALARM | alarm():        EBX=seconds (0=cancel) -> EAX=prev_secs |
 | 141 | SYS_GETXATTR | Getxattr: EBX=file ECX=key EDX=val_buf ESI=max -> EAX=len/-1 |
 | 142 | SYS_SETXATTR | Setxattr: EBX=file ECX=key EDX=val_ptr        -> EAX=0/-1 |

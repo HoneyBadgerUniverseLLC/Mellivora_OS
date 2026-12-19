@@ -173,12 +173,14 @@ start:
         jmp .exit
 
 ;-----------------------------------
-; notify: fire SYS_NOTIFY, no UI block
+; notify: print a notification to the console
 ;-----------------------------------
 .do_notify:
-        mov eax, SYS_NOTIFY
+        mov eax, SYS_PRINT
         mov ebx, edi
-        mov edx, 0x0E           ; bright yellow on black (text-mode default)
+        int 0x80
+        mov eax, SYS_PUTCHAR
+        mov ebx, 10
         int 0x80
         xor ebx, ebx
         jmp .exit

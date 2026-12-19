@@ -168,7 +168,7 @@ SYS_STDIN_READ      equ 34  ; Read piped stdin: EBX=buf -> EAX=bytes (-1=no pipe
 SYS_YIELD           equ 35  ; Yield CPU to next task
 SYS_MOUSE           equ 36  ; Mouse state: -> EAX=x EBX=y ECX=buttons
 SYS_FRAMEBUF        equ 37  ; Framebuffer ops: EBX=sub (0=info,1=set,2=restore,3=text,4=present)
-SYS_GUI             equ 38  ; Burrows GUI sub-calls: EBX=sub
+SYS_GUI             equ 38  ; reserved desktop ABI
 SYS_SOCKET          equ 39  ; Create socket: EBX=type(1=TCP,2=UDP) -> EAX=fd
 SYS_CONNECT         equ 40  ; Connect: EBX=fd ECX=ip EDX=port -> EAX=0/-1
 SYS_SEND            equ 41  ; Send: EBX=fd ECX=buf EDX=len -> EAX=bytes
@@ -187,9 +187,9 @@ SYS_KILL            equ 53  ; Kill task: EBX=pid -> EAX=0/-1
 SYS_GETPID          equ 54  ; Get own PID -> EAX=pid
 SYS_CLIPBOARD_COPY  equ 55  ; Copy to clipboard: EBX=buf ECX=len
 SYS_CLIPBOARD_PASTE equ 56  ; Paste from clipboard: EBX=buf ECX=max -> EAX=len
-SYS_NOTIFY          equ 57  ; Show notification: EBX=text EDX=color
-SYS_FILE_OPEN_DLG   equ 58  ; File open dialog -> EAX=1/0 ECX=chosen name
-SYS_FILE_SAVE_DLG   equ 59  ; File save dialog -> EAX=1/0 ECX=chosen name
+SYS_NOTIFY          equ 57  ; Reserved desktop ABI: EAX=-1
+SYS_FILE_OPEN_DLG   equ 58  ; Reserved desktop ABI: EAX=0 ECX=0
+SYS_FILE_SAVE_DLG   equ 59  ; Reserved desktop ABI: EAX=0 ECX=0
 SYS_PIPE_CREATE     equ 60  ; Create pipe -> EAX=pipe_id
 SYS_PIPE_WRITE      equ 61  ; Write pipe: EBX=id ECX=buf EDX=len
 SYS_PIPE_READ       equ 62  ; Read pipe: EBX=id ECX=buf EDX=max -> EAX=read
@@ -1304,78 +1304,9 @@ code-quality checklist.
 
 ---
 
-## Burrows Desktop Applications
+## Retired desktop ABI
 
-`lib/gui.inc` wraps the `SYS_GUI` syscall (38) and is the supported way to build a
-windowed app. Burrows is a real multi-app desktop: several applications run at the same
-time, each in its own task, and each draws into its own window buffer.
-
-### What the desktop gives you
-
-- **Window-local drawing** — `gui_fill_rect`, `gui_draw_text` and `gui_draw_pixel` take
-  coordinates relative to your window's content area, so an app never needs to know
-  where its window sits on screen or what is drawn underneath it.
-- **Ownership** — a window belongs to the process that created it. The kernel destroys
-  your windows when you exit, and refused calls from other processes cannot touch them.
-- **Focus-routed keyboard input** — `gui_poll_event` returns `EVT_KEY_PRESS` only to the
-  owner of the focused window. `EVT_MOUSE_CLICK` arrives with window-relative
-  coordinates, and clicks on the frame, taskbar or start menu are consumed by the
-  window manager.
-- **Cooperative multitasking** — `gui_flip` yields the CPU after presenting the frame, so
-  a polling app loop still lets every other app run. Never spin without calling
-  `gui_flip` or `SYS_SLEEP`.
-
-### Launching other applications
-
-`gui_launch` starts another Burrows program as a new task and returns immediately, so a
-launcher or a document window can open a second app and keep running:
-
-```nasm
-        mov esi, app_name           ; e.g. "bterm"
-        call gui_launch             ; EAX = task id, or -1
-        jc   .launch_failed
-```
-
-### Desktop keys
-
-| Shortcut | Action |
-| --- | --- |
-| `F1` | Open (or focus) the launcher |
-| `F2` | Open a terminal |
-| `Alt+Tab` | Cycle focus between windows (a switcher overlay lists them) |
-| `Alt+Left` / `Alt+Right` | Tile the focused window to the left / right half |
-| `Alt+Up` / `Alt+Down` | Maximize / restore the focused window |
-| `Alt+F4` | Ask the focused window to close (the app receives `EVT_CLOSE`) |
-| `F3` | Toggle the notification centre (history of recent notifications) |
-| `Ctrl+Alt+1`..`4` | Switch virtual workspace |
-| `Ctrl+C` | Abort the focused app and return to the desktop |
-
-Desktop shortcuts are handled by the kernel even when no window has focus. Window
-management commands act on the focused window from any application, so a tiling layout
-can be set up entirely from the keyboard. Windows remember their geometry, so restoring
-a maximized or tiled window returns it to where it was.
-
-### Theme and settings persistence
-
-`gui_set_theme` (and therefore the Settings applet) stores the 48-byte theme block in
-`burrows.cfg` at the filesystem root. `burrows_init` reloads it at boot, so a theme
-chosen in one session is still active after a reboot. Delete `burrows.cfg` to return to
-the built-in blue theme. The desktop wallpaper gradient is derived from the theme's
-desktop colour, so a new theme repaints the whole workspace.
-
-### Faults are contained
-
-Burrows treats a user-mode fault in an application as an application failure, not an
-operating system failure. The kernel kills the faulting task, destroys its windows,
-posts a notification naming the program and the faulting instruction pointer, and keeps
-the desktop running. Test this by launching an app that writes to an unmapped address;
-the desktop stays up, the other windows keep working, and the crashed app's taskbar
-entry disappears.
-
-### Leaving the desktop
-
-Press `Escape` with no menu open, use the start menu, or call `gui_quit_desktop` to return
-to the text shell. All running apps are torn down with the desktop.
+Burrows is archived in Experiment/Burrows. Desktop syscall numbers remain reserved; use console or standalone VBE applications instead.
 
 ---
 

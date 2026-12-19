@@ -2,9 +2,6 @@
 ;
 ; Showcases:
 ;   SYS_MOUSE             (36)  — P2 paddle follows mouse Y
-;   SYS_SURFACE_CREATE   (135) — compositor score panels
-;   SYS_SURFACE_COMMIT   (136) — update panels each frame
-;   SYS_SURFACE_DESTROY  (137) — cleanup on exit
 ;   lib/vbe.inc                — fill_rect / clear / present helpers
 ;   SYS_BEEP              (24)  — hit / wall / score audio
 ;
@@ -36,7 +33,7 @@ MAX_BALL_DX     equ 6
 ; ---- Net ----------------------------------------------------------
 NET_X           equ SCR_W / 2 - 1        ; = 319
 
-; ---- Compositor panels (score indicators) -------------------------
+; ---- Standalone score panels (score indicators) -------------------------
 PANEL_W         equ 120
 PANEL_H         equ 40
 PANEL1_X        equ 0
@@ -92,26 +89,6 @@ start:
         mov eax, SYS_GETTIME
         int 0x80
         mov [rand_seed], eax
-
-        ; Create compositor surfaces (-1 = not available, game still works)
-        mov dword [surf1_id], -1
-        mov dword [surf2_id], -1
-
-        mov eax, SYS_SURFACE_CREATE
-        mov ebx, PANEL_W
-        mov ecx, PANEL_H
-        mov edx, PANEL1_X
-        mov esi, PANEL1_Y
-        int 0x80
-        mov [surf1_id], eax
-
-        mov eax, SYS_SURFACE_CREATE
-        mov ebx, PANEL_W
-        mov ecx, PANEL_H
-        mov edx, PANEL2_X
-        mov esi, PANEL2_Y
-        int 0x80
-        mov [surf2_id], eax
 
 ; ====================================================================
 new_game:
@@ -220,22 +197,9 @@ game_loop:
         jmp game_loop
 
 .quit:
-        ; Destroy compositor surfaces
-        cmp dword [surf1_id], -1
-        je .no_ds1
-        mov eax, SYS_SURFACE_DESTROY
-        mov ebx, [surf1_id]
-        int 0x80
-.no_ds1:
-        cmp dword [surf2_id], -1
-        je .no_ds2
-        mov eax, SYS_SURFACE_DESTROY
-        mov ebx, [surf2_id]
-        int 0x80
-.no_ds2:
         ; Restore text mode
         mov eax, SYS_FRAMEBUF
-        mov ebx, 3
+        mov ebx, 2
         xor ecx, ecx
         xor edx, edx
         int 0x80
@@ -475,7 +439,7 @@ paddle_hit_p2:
         ret
 
 ; ====================================================================
-; render_frame — draw scene, present, update compositor surfaces
+; render_frame — draw scene and present
 ; ====================================================================
 render_frame:
         pushad
@@ -562,17 +526,15 @@ render_frame:
         int 0x80
 .no_serve_hint:
 
-        ; Present shadow → LFB
-        call vbe_present
-
-        ; Update compositor surface panels
+        ; Draw status panels before presenting the shadow buffer.
         call update_panels
+        call vbe_present
 
         popad
         ret
 
 ; ====================================================================
-; update_panels — fill each surface with a status colour and commit
+; update_panels — draw status colours into the standalone framebuffer
 ; ====================================================================
 update_panels:
         pushad
@@ -589,30 +551,11 @@ update_panels:
 .p1_winning:
         mov edi, C_WIN_PANEL
 .p1_col_done:
-        cmp dword [surf1_id], -1
-        je .skip_p1
-        mov [panel_color], edi
-        ; Get pixel buffer
-        mov eax, SYS_FRAMEBUF
-        mov ebx, 5
-        mov ecx, [surf1_id]
-        int 0x80
-        cmp eax, -1
-        je .skip_p1
-        ; Fill PANEL_W×PANEL_H pixels with colour
-        mov edi, eax
-        mov eax, [panel_color]
-        mov ecx, PANEL_W * PANEL_H
-        rep stosd
-        ; Commit dirty region = whole panel
-        mov eax, SYS_SURFACE_COMMIT
-        mov ebx, [surf1_id]
-        xor ecx, ecx
-        xor edx, edx
-        mov esi, PANEL_W
-        mov edi, PANEL_H
-        int 0x80
-.skip_p1:
+        mov ebx, PANEL1_X
+        mov ecx, PANEL1_Y
+        mov edx, PANEL_W
+        mov esi, PANEL_H
+        call vbe_fill_rect
 
         ; P2 panel colour
         mov eax, [score2]
@@ -626,30 +569,11 @@ update_panels:
 .p2_winning:
         mov edi, C_WIN_PANEL
 .p2_col_done:
-        cmp dword [surf2_id], -1
-        je .skip_p2
-        mov [panel_color], edi
-        ; Get pixel buffer
-        mov eax, SYS_FRAMEBUF
-        mov ebx, 5
-        mov ecx, [surf2_id]
-        int 0x80
-        cmp eax, -1
-        je .skip_p2
-        ; Fill
-        mov edi, eax
-        mov eax, [panel_color]
-        mov ecx, PANEL_W * PANEL_H
-        rep stosd
-        ; Commit
-        mov eax, SYS_SURFACE_COMMIT
-        mov ebx, [surf2_id]
-        xor ecx, ecx
-        xor edx, edx
-        mov esi, PANEL_W
-        mov edi, PANEL_H
-        int 0x80
-.skip_p2:
+        mov ebx, PANEL2_X
+        mov ecx, PANEL2_Y
+        mov edx, PANEL_W
+        mov esi, PANEL_H
+        call vbe_fill_rect
         popad
         ret
 
@@ -689,8 +613,8 @@ show_winner:
         mov esi, str_newgame
         mov edi, 0xAAAAAA
         int 0x80
-        call vbe_present
         call update_panels
+        call vbe_present
         popad
         ret
 
@@ -767,8 +691,6 @@ str_p1wins:     db "Player 1 Wins!", 0
 str_p2wins:     db "Player 2 Wins!", 0
 str_newgame:    db "Any key for new game  Q/ESC to quit", 0
 
-surf1_id:       dd -1
-surf2_id:       dd -1
 score1:         dd 0
 score2:         dd 0
 pad1_y:         dd 0
@@ -782,7 +704,6 @@ waiting_serve:  db 1
 prev_btn:       db 0
 mouse_btn_cur:  dd 0
 rand_seed:      dd 54321
-panel_color:    dd 0
 
 section .bss
 num_buf:        resb 16

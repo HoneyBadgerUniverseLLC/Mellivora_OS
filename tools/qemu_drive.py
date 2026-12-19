@@ -17,6 +17,7 @@ Options:
   --wait N            keep polling for --expect text for up to N seconds
                       after the command is typed (default 6)
   --timeout N         seconds to wait for the boot marker (default 60)
+  --require-shell-ready  also wait for SHELL_READY before sending commands
   --via serial|sendkey  input transport (default serial)
   --expect TEXT       require TEXT in serial+screen (repeatable)
   --reject TEXT       fail if TEXT appears in serial+screen (repeatable)
@@ -60,6 +61,8 @@ Options:
                       command, i.e. the guest powered the machine off. Used for
                       the ACPI shutdown and power-button cases, where a machine
                       that stays up is the failure
+  --expect-task-faults N  require exactly N contained user-mode page faults
+                      (all fatal kernel faults are still rejected)
   --allow-fault       do not fail on a CPU exception. A kernel that recovers
                       from a fault returns to the prompt, so an exception is a
                       failure by default; a case whose subject is the fault
@@ -370,6 +373,35 @@ def _after_last(text: str, needle: str) -> str:
     return "".join(lines[start + 1:])
 
 
+def unexpected_fault(transcript, expect_contained=False):
+    """Recognize unhandled faults in serial or VGA diagnostics."""
+    pattern = r"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|KERNEL PANIC"
+    if not expect_contained:
+        pattern += r"|\[fault\] task killed"
+    return re.search(pattern, transcript, re.I)
+
+
+def contained_fault_error(serial, screen, expected):
+    """Require an exact count of complete contained-fault diagnostics.
+
+    COM1 and VGA may mirror the same events. VGA is a bounded view, so
+    prefer the serial count when it records them; a larger VGA count is
+    also evidence of additional faults rather than something to ignore.
+    """
+    marker = r"\[fault\] task killed"
+    complete = marker + r", eip=0x[0-9a-f]{8}\s+addr=0x[0-9a-f]{8}"
+    seen = []
+    for text in (serial, screen):
+        count = len(re.findall(marker, text, re.I))
+        if count != len(re.findall(complete, text, re.I)):
+            return "malformed contained task-fault diagnostic"
+        seen.append(count)
+    actual = max(seen)
+    if actual != expected:
+        return f"expected {expected} contained task faults, saw {actual}"
+    return None
+
+
 def main() -> int:
     args = sys.argv[1:]
     if len(args) < 2:
@@ -381,6 +413,11 @@ def main() -> int:
     expects = _opt_all(args, "--expect")
     rejects = _opt_all(args, "--reject")
     maxes = _opt_all(args, "--max")
+    expected_task_faults = _opt(args, "--expect-task-faults")
+    if expected_task_faults is not None:
+        if not expected_task_faults.isdigit() or "--allow-fault" in args:
+            raise SystemExit("--expect-task-faults requires a count and cannot be mixed with --allow-fault")
+        expected_task_faults = int(expected_task_faults)
     settle = float(_opt(args, "--settle", 0.0))
     thens = _opt_all(args, "--then")
     afters = _opt_all(args, "--after")
@@ -438,6 +475,8 @@ def main() -> int:
         ser = SerialConsole(ser_path)
         if not ser.wait_for("MELLIVORA_BOOT_OK", timeout, proc):
             failure = "boot marker never appeared"
+        elif "--require-shell-ready" in args and not ser.wait_for("SHELL_READY", timeout, proc):
+            failure = "shell ready marker never appeared"
         else:
             time.sleep(0.3)
             mon_ctl = Monitor(mon_path)
@@ -567,7 +606,11 @@ def main() -> int:
     # rule that forbids dying, and an --reject cannot undo this scan.
     faults = None
     if "--allow-fault" not in args:
-        faults = re.search(r"CPU EXCEPTION|double fault|triple fault", slog, re.I)
+        faults = unexpected_fault(combined, expected_task_faults is not None)
+        if expected_task_faults is not None:
+            fault_error = contained_fault_error(slog, screen, expected_task_faults)
+            if fault_error is not None and failure is None:
+                failure = fault_error
     missing = [e for e in expects if e not in expect_haystack]
     rejected = [r for r in rejects if r in combined]
     surplus = []
@@ -616,7 +659,7 @@ def main() -> int:
                 if line.strip() and not line.startswith("QEMU"):
                     print(line)
         if faults:
-            print(f"\nFAIL: exception on COM1: {faults.group(0)}")
+            print(f"\nFAIL: unexpected guest fault: {faults.group(0)}")
         for e in missing:
             print(f"FAIL: expected text not found: {e!r}")
         for r in rejected:

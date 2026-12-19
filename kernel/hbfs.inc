@@ -173,17 +173,19 @@ hbfs_init:
         cmp ecx, eax
         ja .bad_layout
 
-        ; A feature bit this kernel does not implement changes how the volume
-        ; must be read and written; mounting it read-write would corrupt it.
+        ; Refuse retired v3 encryption before replay or any metadata I/O.
+        ; The exact legacy dword 1 overlaps the ordinary ASCII label; do not
+        ; interpret an arbitrary nonzero label as an encryption marker.
         mov eax, [hbfs_super_buf + HBFS_SB_FEATURES]
-        test eax, ~(HBFS_FEAT_PERMS | HBFS_FEAT_XATTR | HBFS_FEAT_CRYPT)
+        test eax, HBFS_FEAT_CRYPT
+        jnz .encrypted_refused
+        cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
+        jne .plain_features
+        cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], 1
+        je .encrypted_refused
+.plain_features:
+        test eax, ~(HBFS_FEAT_PERMS | HBFS_FEAT_XATTR)
         jnz .bad_features
-
-        ; An encrypted volume needs its key before anything in the data area
-        ; is read. A refusal here is not a format: the volume stays intact and
-        ; `crypt unlock` can open it once the key is in the store.
-        call hbfs_crypt_load
-        jc .locked_volume
 
         ; Filesystem exists
         mov esi, msg_hbfs_found
@@ -371,14 +373,11 @@ hbfs_init:
 .bad_features:
         mov esi, msg_hbfs_bad_features
         jmp .refuse
-.locked_volume:
-        ; hbfs_crypt_load has already said why. Nothing may be read or written
-        ; against a volume whose cipher is not open.
-        mov dword [hbfs_mounted], 0
-        mov dword [hbfs_read_only], 0
-        mov dword [hbfs_total_blocks], 0
-        popad
-        ret
+.encrypted_refused:
+        mov esi, msg_hbfs_crypt_retired
+        call serial_print
+        mov esi, msg_hbfs_crypt_retired
+        jmp .refuse
 
 .v3_snap_bad:
         mov esi, msg_hbfs_snap_err
@@ -438,14 +437,7 @@ hbfs_format:
         pushad
         cld
 
-        ; A formatted volume is v4, unless it is being made encrypted: an
-        ; encrypted volume is written through the block layer on the way out,
-        ; and the crypt feature is not implemented for v4's checksummed runs,
-        ; so a crypt volume is v3 with the crypt feature bit set.
-        ; (see hbfs_format_crypt below) This used to write version 2 with no
-        ; feature word: the volume a user created in the OS was older than the
-        ; one the builder ships, carried no checksums, and had to be upgraded
-        ; before permissions or xattrs worked.
+        ; The standard formatter always creates a checksummed v4 volume.
         mov edi, hbfs_super_buf
         mov ecx, 512 / 4
         xor eax, eax
@@ -481,17 +473,9 @@ hbfs_format:
         jnz .cfmt_label
 .cfmt_label_done:
         mov edi, hbfs_super_buf
-        cmp dword [hbfs_format_crypt], 0
-        je  .fmt_v4_header
-        mov dword [edi + 0], HBFS_MAGIC
-        mov dword [edi + 4], HBFS_VERSION_V3
-        mov dword [edi + HBFS_SB_FEATURES], HBFS_FEAT_PERMS | HBFS_FEAT_XATTR | HBFS_FEAT_CRYPT
-        jmp .fmt_header_done
-.fmt_v4_header:
         mov dword [edi + 0], HBFS4_MAGIC
         mov dword [edi + 4], HBFS4_VERSION
         mov dword [edi + HBFS4_OFF_FEATURES], HBFS4_FEATURE_EXTENTS | HBFS4_FEATURE_JOURNAL
-.fmt_header_done:
         call hbfs_write_superblock          ; stamp the CRC, then write
         jc .fmt_fail
 
@@ -588,13 +572,7 @@ hbfs_format:
         mov  edi, hbfs_block_buf
         call ata_read_sectors
         jc   .fmt_fail
-        cmp  dword [hbfs_format_crypt], 0
-        je   .fmt_check_v4
-        cmp  dword [hbfs_block_buf], HBFS_MAGIC
-        jmp  .fmt_checked
-.fmt_check_v4:
         cmp  dword [hbfs_block_buf], HBFS4_MAGIC
-.fmt_checked:
         jne  .fmt_fail
 
         ; A fresh volume has an empty root: any working directory, cached
@@ -994,6 +972,7 @@ hbfs_journal_begin:
         mov  dword [hbfs_journal_failed],  0
         mov  dword [hbfs_journal_n_logged], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 1
+        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR], 0
         ; Flush superblock to disk immediately (so crash leaves state=1).
         ; No metadata may be written before the dirty marker is durable, so a
         ; marker that never reached the disk fails the whole transaction: every
@@ -1733,11 +1712,10 @@ hbfs_meta_write:
         ; checksum that the next mount would (rightly) refuse.
         cmp  dword [hbfs_super_buf], HBFS4_MAGIC
         jne  .mhw_stamped
+        ; The superblock is stamped at the actual write, after logging
+        ; its pre-image: logging advances JRNL_PTR in the resident buffer.
         cmp  eax, HBFS_SUPERBLOCK_LBA
-        jne  .mhw_bitmap?
-        call hbfs_stamp_superblock
-        jmp  .mhw_stamped
-.mhw_bitmap?:
+        je   .mhw_stamped
         mov  edx, eax
         sub  edx, HBFS_BITMAP_START
         cmp  edx, HBFS_BITMAP_SECTS
@@ -1776,9 +1754,15 @@ hbfs_meta_write:
         call hbfs_journal_log_sector
         jc  .mhw_fail
         mov eax, [ebp - 4]
+        cmp eax, HBFS_SUPERBLOCK_LBA
+        jne .mhw_other_sector
+        call hbfs_write_superblock
+        jmp .mhw_written
+.mhw_other_sector:
         mov ecx, 1
         mov esi, [ebp - 8]
         call ata_write_sectors
+.mhw_written:
         jc  .mhw_fail
         inc dword [ebp - 4]
         add dword [ebp - 8], 512
@@ -4533,9 +4517,9 @@ sys_chmod_v3:
         ; Update mode field in the loaded directory entry buffer
         mov [edi + HBFS_DE_MODE], cx
 
-        ; Mark version as v3 if not already (so we persist the permission data)
+        ; Only upgrade older formats; v4 retains the v3 permission fields.
         cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je .schmod_flush
+        jae .schmod_flush
         mov dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         ; Enable permission feature flag
         or  dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_PERMS
@@ -4592,9 +4576,9 @@ sys_chown_v3:
         mov [edi + HBFS_DE_UID], cx
         mov [edi + HBFS_DE_GID], dx
 
-        ; Upgrade to v3 if needed
+        ; Only upgrade older formats; never replace a v4 version word.
         cmp dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je .schown_flush
+        jae .schown_flush
         mov dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         or  dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_PERMS
         push eax

@@ -997,7 +997,6 @@ sched_exit_task:
 
         ; Reap any windows this task owned before the TCB is recycled.
         mov eax, [edi + TCB_TGID]
-        call gui_cleanup_pid
 
         ; Release every handle the task held, and the table itself. A handle
         ; left open at exit is a leak nothing else would ever notice: the
@@ -1179,6 +1178,7 @@ sched_publish_death:
         mov [.spd_tcb], edi
         mov [.spd_pid], esi
         mov [.spd_code], eax
+        mov byte [.spd_consumed], 0
 
         ; Leave PID and exit code for waitpid; stop anything else touching it.
         mov dword [edi + TCB_STATE], TASK_ZOMBIE
@@ -1208,6 +1208,11 @@ sched_publish_death:
         mov ebx, [edi + TCB_ESP]
         mov eax, [.spd_code]
         mov [ebx + 28], eax             ; EAX slot of the waiter's pushad frame
+        ; The blocked wait has collected this exit status. Do not hand it
+        ; to a second waiter or leave a zombie occupying a task-table slot.
+        ; Keep the TCB intact until the SIGCHLD notification below is done.
+        mov byte [.spd_consumed], 1
+        jmp .spd_wake_done
 .spd_wake_next:
         add edi, TCB_SIZE
         inc edx
@@ -1264,12 +1269,19 @@ sched_publish_death:
         mov dword [edi + TCB_STATE], TASK_FREE
         mov dword [edi + TCB_PID], 0
 .spd_done:
+        cmp byte [.spd_consumed], 0
+        je .spd_return
+        mov edi, [.spd_tcb]
+        mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
+.spd_return:
         popad
         ret
 .spd_tcb:    dd 0
 .spd_pid:    dd 0
 .spd_code:   dd 0
 .spd_parent: dd 0
+.spd_consumed: db 0
 
 ;---------------------------------------
 ; sys_waitpid - Wait for a task to exit
@@ -1294,6 +1306,9 @@ sys_waitpid:
         pushad
         cmp ebx, 0
         jl .swp_any             ; -1 = wait for any
+        je .swp_fail            ; PID 0 is the scheduler, never a user task
+        cmp ebx, MAX_TASKS
+        jae .swp_fail
         jmp .swp_check_pid
 .swp_any:
         cmp ebx, -1
@@ -1317,7 +1332,11 @@ sys_waitpid:
         ; A detached thread is not joinable, alive or dead: nothing was kept for
         ; a joiner, and waiting for it would block on a status nobody is owed.
         test dword [edi + TCB_TFLAGS], TFLAG_DETACHED
-        jnz .swp_fail
+        jz .swp_joinable
+        cmp ebx, -1
+        je .swp_next            ; detached entries don't satisfy wait-any
+        jmp .swp_fail
+.swp_joinable:
         cmp dword [edi + TCB_STATE], TASK_ZOMBIE
         je .swp_reap
         jmp .swp_next
@@ -1330,6 +1349,7 @@ sys_waitpid:
         ; Collect exit code and free TCB slot
         mov eax, [edi + TCB_EXIT_CODE]
         mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
         mov [esp + 28], eax
         popad
         iretd
@@ -1353,6 +1373,42 @@ sys_waitpid:
 
         mov edi, eax            ; EDI = our TCB
 
+        ; Do not park a task on a PID that cannot publish a death: free,
+        ; stale, self and detached targets are errors, not indefinite waits.
+        ; Preserve the existing ABI (specific PID, or any joinable task).
+        cmp ebx, -1
+        je .swp_live_any
+        mov ecx, ebx
+        imul ecx, TCB_SIZE
+        add ecx, task_table
+        cmp ecx, edi
+        je .swp_fail
+        cmp [ecx + TCB_PID], ebx
+        jne .swp_fail
+        cmp dword [ecx + TCB_STATE], TASK_FREE
+        je .swp_fail
+        test dword [ecx + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .swp_fail
+        jmp .swp_block
+.swp_live_any:
+        mov ecx, task_table + TCB_SIZE
+        mov edx, 1
+.swp_live_scan:
+        cmp edx, MAX_TASKS
+        jae .swp_fail
+        cmp ecx, edi
+        je .swp_live_next
+        cmp dword [ecx + TCB_STATE], TASK_FREE
+        je .swp_live_next
+        test dword [ecx + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .swp_live_next
+        jmp .swp_block
+.swp_live_next:
+        add ecx, TCB_SIZE
+        inc edx
+        jmp .swp_live_scan
+
+.swp_block:
         ; Set TCB_WAIT_PID so sched_exit_task will wake us
         mov [edi + TCB_WAIT_PID], ebx
 
@@ -1419,8 +1475,6 @@ sys_waitpid:
         xor eax, eax
         call sched_apply_cr3          ; back to the master directory
         mov esp, KERNEL_STACK
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_idle
 
 .swp_fail:
@@ -1666,6 +1720,7 @@ sched_start_ready:
 ; shell_fd_table before the incoming task's private table is loaded.
 ;---------------------------------------
 sched_switch_to_tcb:
+        FLAT_DATA_SEGS
         mov dword [edi + TCB_STATE], TASK_RUNNING
         mov [task_current], edx
 
@@ -1841,8 +1896,6 @@ sched_force_switch:
         call sched_apply_cr3          ; back to the master directory
         mov dword [tss_struct + 4], KERNEL_STACK
         mov esp, KERNEL_STACK
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_idle
 
 ;
@@ -2209,7 +2262,6 @@ sched_signal_task:
 
         ; Destroy the target's windows/surfaces.
         mov eax, [edi + TCB_TGID]
-        call gui_cleanup_pid
 
         ; Release the memory the target owned. It never runs its own exit path,
         ; so this is the only chance: program-window frames it copied at exec
@@ -3014,7 +3066,6 @@ sched_deliver_signals:
         ; All others (SIGKILL, SIGTERM, SIGINT, SIGALRM, etc.): terminate
         ; Destroy the task's windows/surfaces before recycling the TCB.
         mov eax, [ebx + TCB_TGID]
-        call gui_cleanup_pid
         ; Free the kernel stack page if allocated. A self-delivery runs on that
         ; very page, so it must stay allocated until the caller has switched
         ; away; sched_self_leave releases it there.
@@ -3880,6 +3931,13 @@ sys_clone:
         jge .cl_fail
         cmp dword [esi + TCB_STATE], TASK_FREE
         je .cl_have_slot
+        ; The detached thread has already left its kernel stack. Just as
+        ; sched_create_task does, recycle its unjoinable zombie on allocation.
+        cmp dword [esi + TCB_STATE], TASK_ZOMBIE
+        jne .cl_next_slot
+        test dword [esi + TCB_TFLAGS], TFLAG_DETACHED
+        jnz .cl_have_slot
+.cl_next_slot:
         add esi, TCB_SIZE
         inc edx
         jmp .cl_find_slot
@@ -4256,10 +4314,14 @@ sched_exit_thread:
         mov [edi + TCB_EXIT_CODE], eax
         dec dword [task_count]
 
-        ; --- Wake anyone blocked in waitpid for this thread ---
+        ; --- Publish one join status, not one copy per waiter. ---
+        ; EBP holds the detached flag, ECX whether a waiter consumed the
+        ; status. The exiting thread is on KERNEL_STACK already.
+        mov ebp, [edi + TCB_TFLAGS]
         mov esi, [edi + TCB_PID]
         mov edi, task_table
         xor edx, edx
+        xor ecx, ecx
 .set_wake:
         cmp edx, MAX_TASKS
         jge .set_done
@@ -4268,19 +4330,42 @@ sched_exit_thread:
         mov ebx, [edi + TCB_WAIT_PID]
         cmp ebx, esi
         je .set_wake_found
-        cmp ebx, -1                     ; waiting for any child?
+        cmp ebx, -1                     ; any joinable task?
         jne .set_wake_next
+        test ebp, TFLAG_DETACHED
+        jnz .set_wake_next
+        test ecx, ecx
+        jnz .set_wake_next
 .set_wake_found:
-        mov dword [edi + TCB_WAIT_PID], 0
-        mov dword [edi + TCB_STATE], TASK_READY
-        mov ebx, [edi + TCB_ESP]
+        ; A detach can race a blocked join; it must wake with an error.
+        ; A second exact-id waiter also receives -1, not a duplicate status.
+        mov eax, -1
+        test ebp, TFLAG_DETACHED
+        jnz .set_wake_return
+        test ecx, ecx
+        jnz .set_wake_return
         mov eax, [thread_exit_code]
+        mov ecx, 1
+.set_wake_return:
+        mov dword [edi + TCB_WAIT_PID], 0
+        mov ebx, [edi + TCB_ESP]
         mov [ebx + 28], eax             ; EAX slot of the waiter's pushad frame
+        mov dword [edi + TCB_STATE], TASK_READY
 .set_wake_next:
         add edi, TCB_SIZE
         inc edx
         jmp .set_wake
 .set_done:
+        ; The blocked join already reaped this exit, so retaining the
+        ; zombie would leak a slot for the life of the process. Preserve
+        ; uncollected joinable statuses; detached zombies are recycled by
+        ; sched_create_task/sys_clone after the thread has switched away.
+        test ecx, ecx
+        jz .set_return
+        mov edi, [.set_tcb]
+        mov dword [edi + TCB_STATE], TASK_FREE
+        mov dword [edi + TCB_PID], 0
+.set_return:
         popad
         ret
 .set_tcb: dd 0

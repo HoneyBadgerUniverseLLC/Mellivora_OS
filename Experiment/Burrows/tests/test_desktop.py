@@ -125,6 +125,30 @@ class Desktop:
         for char in text:
             self.key(KEYS.get(char, char), 0.08)
 
+    def wait_wallpaper(self, expected, timeout=20):
+        """Observe actual RGB pixels in an unobstructed part of the desktop."""
+        path = os.path.join(self.workdir, "theme.ppm")
+        end = time.monotonic() + timeout
+        actual = None
+        while time.monotonic() < end:
+            self.monitor.cmd("screendump %s" % path, 0.4)
+            with open(path, "rb") as handle:
+                if handle.readline().strip() != b"P6":
+                    raise ValueError("invalid screenshot")
+                line = handle.readline()
+                while line.startswith(b"#"):
+                    line = handle.readline()
+                width, height = map(int, line.split())
+                if handle.readline().strip() != b"255":
+                    raise ValueError("unexpected screenshot depth")
+                if width > 700 and height > 5:
+                    handle.seek((5 * width + 700) * 3, os.SEEK_CUR)
+                    actual = tuple(handle.read(3))
+            if actual == expected:
+                return True, "%s" % (actual,)
+            time.sleep(0.5)
+        return False, "expected %s, got %s" % (expected, actual)
+
     def screendump(self, name):
         path = os.path.join(self.workdir, name + ".ppm")
         self.monitor.cmd("screendump %s" % path, 1)
@@ -183,6 +207,44 @@ def main():
         check("VBE mode is 1024x768", (width, height) == (1024, 768),
               "%dx%d" % (width, height))
 
+        # Select the restored palette through the real native settings app.
+        # A pixel check proves the compositor actually uses the selected RGB,
+        # rather than relying only on an app-launch marker.
+        classic = (228, 232, 237)
+        heritage = (0, 128, 128)
+        check("default Classic wallpaper", *desk.wait_wallpaper(classic))
+        desk.key("f1")
+        time.sleep(1.5)
+        desk.type_text("bsettings")
+        desk.key("ret")
+        check("native Settings launches", desk.wait_for("[burrows] launch bsettings"))
+        time.sleep(1.5)
+        desk.key("2")
+        desk.key("ret")
+        check("Heritage palette applies", *desk.wait_wallpaper(heritage))
+        desk.key("esc")
+        time.sleep(1.0)
+        desk.key("f1")
+        time.sleep(1.0)
+        desk.type_text("exit")
+        desk.key("ret")
+        check("theme session exits", desk.wait_for_count("[burrows] desktop exit", 1))
+        serial.send_line("burrows")
+        check("desktop reopens with saved settings",
+              desk.wait_for_count("[burrows] desktop up", 2))
+        check("Heritage persists on reentry", *desk.wait_wallpaper(heritage))
+        desk.key("f1")
+        time.sleep(1.5)
+        desk.type_text("bsettings")
+        desk.key("ret")
+        check("Settings reopens", desk.wait_for_count("[burrows] launch bsettings", 2))
+        time.sleep(1.5)
+        desk.key("1")
+        desk.key("ret")
+        check("Classic reset applies", *desk.wait_wallpaper(classic))
+        desk.key("esc")
+        time.sleep(1.0)
+
         desk.key("f2")
         check("F2 launches the terminal", desk.wait_for("[burrows] launch bterm"))
 
@@ -222,12 +284,39 @@ def main():
         desk.key("ctrl-alt-1")
         check("Ctrl+Alt+1 switches back", desk.wait_for("[burrows] workspace 1"))
 
+        # Start menu keyboard journey: Ctrl+Esc opens and closes the menu.
+        desk.key("ctrl-esc")
+        check("Ctrl+Esc opens the Start menu",
+              desk.wait_for_count("[burrows] start menu open", 1))
+        desk.key("ctrl-esc")
+        check("Ctrl+Esc closes the Start menu",
+              desk.wait_for_count("[burrows] start menu close", 1))
+
+        # Window lifecycle: maximize, restore and close a focused window.
+        desk.key("f2")
+        check("F2 launches the terminal for the lifecycle check",
+              desk.wait_for_count("[burrows] launch bterm", 2))
+        time.sleep(1.0)
+        desk.key("alt-up")
+        check("Alt+Up maximizes the focused window",
+              desk.wait_for_count("[burrows] window maximize", 1))
+        desk.key("alt-down")
+        check("Alt+Down restores the focused window",
+              desk.wait_for_count("[burrows] window restore", 1))
+        desk.key("alt-f4")
+        check("Alt+F4 closes the focused window",
+              desk.wait_for_count("[burrows] window close", 1))
+        width, height = desk.screendump("04b-after-close")
+        check("desktop still renders after window close",
+              (width, height) == (1024, 768),
+              "%dx%d" % (width, height))
+
         desk.key("f1")
         time.sleep(1.5)
         desk.type_text("exit")
         desk.key("ret")
         check("Exit Desktop leaves Burrows",
-              desk.wait_for_count("[burrows] desktop exit", 1))
+              desk.wait_for_count("[burrows] desktop exit", 2))
         time.sleep(2.0)
         width, height = desk.screendump("05-shell")
         is_text_mode = height == 400 and width < 800
@@ -261,7 +350,7 @@ def main():
         check("graphical account creation logs on",
               desk.wait_for("[logon-ui] account created", 30) and
               desk.wait_for_count("[logon-ui] authenticated", 1, 30) and
-              desk.wait_for_count("[burrows] desktop up", 2, 10))
+              desk.wait_for_count("[burrows] desktop up", 3, 10))
         width, height = desk.screendump("07-user-desktop")
         check("new user's desktop renders",
               (width, height) == (1024, 768),
@@ -272,7 +361,7 @@ def main():
         desk.type_text("exit")
         desk.key("ret")
         check("authenticated desktop exits cleanly",
-              desk.wait_for_count("[burrows] desktop exit", 2))
+              desk.wait_for_count("[burrows] desktop exit", 3))
         serial.send_line("assoc .txt pkginfo")
         check("per-user association is stored",
               desk.wait_for_count("[assoc] per-user association saved", 1))

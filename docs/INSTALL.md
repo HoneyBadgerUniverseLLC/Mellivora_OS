@@ -166,7 +166,7 @@ This single command:
 4. Creates a 2 GB raw disk image (`mellivora.img`)
 5. Writes boot sector, Stage 2, and kernel to the image
 6. Assembles all user-space assembly programs in `programs/` into flat binaries
-7. Runs `populate.py` to create subdirectories and write the current file set into HBFS (generated programs + 46 samples + docs)
+7. Runs `populate.py` to create subdirectories and write the current file set into HBFS (generated programs + 44 samples + docs)
 
 ### Build Targets
 
@@ -379,13 +379,13 @@ LBA 8866+       ~2 GB       Data blocks (4 KB each)
 
 ### On-Disk Directory Structure
 
-The `populate.py` script creates 5 subdirectories and places the curated runtime file set (generated programs + 46 samples + docs):
+The `populate.py` script creates 5 subdirectories and places the curated runtime file set (generated programs + 44 samples + docs):
 
 ```text
 /
 ├── bin/           Utility programs (hello, edit, grep, sort, tcc, ...)
 ├── games/         Games (snake, tetris, galaga, pacman, mine, ...)
-├── Burrows/       Burrows desktop applications
+├── apps/          Package registration links
 ├── samples/       C, Perl, and BASIC source files (hello.c, fib.c, hello.pl, hello.bas, ...)
 ├── docs/           5 text files (readme, license, notes, todo, poem)
 └── script.bat     Example batch script
@@ -465,7 +465,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (tree version: v15.2.0)
+├── CHANGELOG.md            Version history (tree version: v16.0.0)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)

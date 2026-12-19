@@ -619,7 +619,7 @@ do_remove:
         cmp eax, -1
         je .remove_fail
 
-        ; Take the start-menu entry away with the program, so an uninstall
+        ; Take the package registry entry away with the program, so an uninstall
         ; leaves no registration behind.
         call unregister_program
 
@@ -851,8 +851,8 @@ do_install:
         mov ebx, 10
         int 0x80
 
-        ; Register the program in the start menu. The Burrows launcher lists
-        ; the link files in /Burrows, so installing is what puts an entry
+        ; Register the program in the package registry. The registry contains
+        ; the link files in /apps, so installing is what puts an entry
         ; there and uninstalling is what takes it away again.
         call register_program
         jmp exit
@@ -980,8 +980,8 @@ do_local_install:
 ;=== Utility functions ===
 
 ;---------------------------------------
-; register_program - create the start-menu link for filename_buf
-;   Writes "/Burrows/<name>.lnk" holding the program name, with the file
+; register_program - create the package registry link for filename_buf
+;   Writes "/apps/<name>.lnk" holding the program name, with the file
 ;   type the launcher looks for. Best effort: a full volume must not turn a
 ;   successful install into a failure, but it is reported either way.
 ;---------------------------------------
@@ -1035,7 +1035,7 @@ register_program:
         ret
 
 ;---------------------------------------
-; unregister_program - remove the start-menu link for filename_buf
+; unregister_program - remove the package registry link for filename_buf
 ;   Best effort: a program that was never registered has no link, and the
 ;   program removal that already succeeded is the answer the user asked for.
 ;---------------------------------------
@@ -1424,9 +1424,9 @@ msg_install_write: db "pkg: disk write failed (disk full?)", 10, 0
 msg_install_badurl:db "pkg: URL must start with http://", 10, 0
 msg_install_usage: db "Usage: pkg install http://host/path/file.bin | pkg install /path/file.bin", 10, 0
 msg_registered: db "Registered: ", 0
-msg_register_fail: db "pkg: could not add the start menu entry", 10, 0
+msg_register_fail: db "pkg: could not add the package registry entry", 10, 0
 msg_unregistered: db "Unregistered: ", 0
-lnk_dir:        db "/Burrows", 0
+lnk_dir:        db "/apps", 0
 lnk_ext:        db ".lnk", 0
 msg_install_read_fail: db "pkg: cannot read package file", 10, 0
 install_http_prefix: db "http://", 0

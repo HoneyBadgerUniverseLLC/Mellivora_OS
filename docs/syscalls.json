@@ -191,12 +191,12 @@
     {
       "name": "SYS_FRAMEBUF",
       "number": 37,
-      "summary": "Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=surfbuf)"
+      "summary": "Framebuffer: EBX=sub (0=info,1=set,2=restore,3=text,4=present,5=reserved)"
     },
     {
       "name": "SYS_GUI",
       "number": 38,
-      "summary": "Burrows GUI: EBX=sub-function"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_SOCKET",
@@ -291,17 +291,17 @@
     {
       "name": "SYS_NOTIFY",
       "number": 57,
-      "summary": "Notify: EBX=text EDX=color -> EAX=0"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_FILE_OPEN_DLG",
       "number": 58,
-      "summary": "Open dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name"
+      "summary": "Retired desktop dialog; returns cancelled (EAX=0, ECX=0)"
     },
     {
       "name": "SYS_FILE_SAVE_DLG",
       "number": 59,
-      "summary": "Save dialog: EBX=title EDX=filter -> EAX=1/0 ECX=name"
+      "summary": "Retired desktop dialog; returns cancelled (EAX=0, ECX=0)"
     },
     {
       "name": "SYS_PIPE_CREATE",
@@ -681,27 +681,27 @@
     {
       "name": "SYS_SURFACE_CREATE",
       "number": 135,
-      "summary": "Create surface: EBX=w ECX=h EDX=x ESI=y -> EAX=surf_id/-1"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_SURFACE_COMMIT",
       "number": 136,
-      "summary": "Commit dirty:   EBX=id ECX=dx EDX=dy ESI=dw EDI=dh -> EAX=0/-1"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_SURFACE_DESTROY",
       "number": 137,
-      "summary": "Destroy:        EBX=surf_id -> EAX=0/-1"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_SURFACE_MOVE",
       "number": 138,
-      "summary": "Move:           EBX=id ECX=x EDX=y -> EAX=0/-1"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_SURFACE_RESIZE",
       "number": 139,
-      "summary": "Resize:         EBX=id ECX=w EDX=h -> EAX=0/-1"
+      "summary": "Reserved desktop ABI slot; returns -1"
     },
     {
       "name": "SYS_ALARM",

@@ -57,7 +57,8 @@ def copy_disk(source: Path, dest: Path) -> None:
 
 def qemu_drive(image: Path, *commands: str, wait: int = 25) -> dict:
     args = [sys.executable, str(ROOT / "tools" / "qemu_drive.py"),
-            str(image), *commands, "--wait", str(wait), "--json"]
+            str(image), *commands, "--require-shell-ready",
+            "--wait", str(wait), "--json"]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=600)
     try:
         result = json.loads(proc.stdout[proc.stdout.index("{"):])
@@ -100,6 +101,7 @@ def main() -> int:
 
         def probe(position: int) -> str:
             result = qemu_drive(copy, f"fi_disk_sweep {position}",
+                                "--expect", f"FI_SWEEP_AT {position}=",
                                 "--reject", "FI_SWEEP_FAIL")
             text = (result.get("screen") or "") + "\n" + (result.get("serial") or "")
             match = re.search(rf"FI_SWEEP_AT {position}=([EO])", text)
@@ -128,7 +130,8 @@ def main() -> int:
 
         # One more boot lets the journal settle, then the volume has to be
         # exactly as consistent as it started.
-        qemu_drive(copy, "sysinfo")
+        recovery = qemu_drive(copy, "sysinfo")
+        check("recovery boot reaches the shell", recovery["ok"])
         ok, report = fsck_strict(copy)
         check("strict fsck after the whole sweep", ok, report[-400:])
         return 1 if FAIL else 0

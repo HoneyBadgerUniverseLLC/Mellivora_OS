@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OS_VERSION = "15.2.0"
-SHELL_VERSION = "15.0"
+OS_VERSION = "16.0.0"
+SHELL_VERSION = "16.0"
 
 
 def read_text(rel_path: str) -> str:
@@ -47,8 +47,6 @@ def main() -> int:
     expect_substring(errors, "CHANGELOG.md", f"## v{OS_VERSION} - ")
     expect_substring(errors, "Containerfile", f'org.opencontainers.image.version="{OS_VERSION}"')
 
-    expect_json_value(errors, "docs/app-manifests/bedit.json", "version", OS_VERSION)
-    expect_json_value(errors, "docs/app-manifests/bforager.json", "version", OS_VERSION)
 
     if errors:
         print("[validate-version] FAIL")

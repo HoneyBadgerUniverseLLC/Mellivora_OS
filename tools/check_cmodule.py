@@ -8,11 +8,11 @@ into whatever is at the address instead - a failure that shows up as a crash
 somewhere else entirely. This reads the image the way kernel/cmod.inc does and
 requires the header to be where and what it claims:
 
-  - the slot address from the build is 16-byte aligned and inside the image;
+  - the slot address from the build is page-aligned and inside the image;
   - the first word at that file offset is 'CMOD';
   - the version and header size are the ones kernel/cmod.inc expects;
   - the init and selftest pointers point inside the blob;
-  - the blob fits the 32 KB slot the kernel asserts.
+  - the blob fits the 128 KB slot the kernel asserts.
 
 No build is needed beyond kernel.bin, so this is cheap enough for `make check`.
 """
@@ -48,8 +48,8 @@ def main() -> int:
     blob_size = BLOB.stat().st_size
 
     errors: list[str] = []
-    if slot % 16:
-        errors.append(f"the slot address 0x{slot:08X} is not 16-byte aligned")
+    if slot % 4096:
+        errors.append(f"the slot address 0x{slot:08X} is not page-aligned")
     if slot + SLOT_BYTES > KERNEL_BASE + len(kernel) and blob_size > SLOT_BYTES:
         errors.append("the blob does not fit the slot")
 

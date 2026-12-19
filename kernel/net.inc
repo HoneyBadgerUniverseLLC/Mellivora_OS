@@ -556,6 +556,7 @@ net_install_irq:
 ; irq_net - RTL8139 interrupt handler
 ;---------------------------------------
 irq_net:
+        IRQ_FLAT_DATA_SEGS
         pushad
 
         mov ebx, [net_io_base]

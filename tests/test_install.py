@@ -82,7 +82,8 @@ def _wait_boot(ser: SerialConsole, proc: subprocess.Popen, mon: Monitor) -> str:
     choose_live_menu(mon, proc)
     if not ser.wait_for("MELLIVORA_BOOT_OK", 60, proc):
         raise AssertionError("live CD never reached the shell")
-    time.sleep(0.5)
+    if not ser.wait_for("SHELL_READY", 60, proc):
+        raise AssertionError("live shell not ready: " + ser.text()[-4000:])
     return ser.text()
 
 
@@ -120,23 +121,81 @@ def _blank(tmp: str, name: str, mb: int) -> Path:
     return p
 
 
-def _run_install(ser: SerialConsole, mon: Monitor, slot: str) -> None:
-    _send(ser, "install")
-    if not _wait_serial(ser, "INSTALL_TARGETS", 20):
-        raise AssertionError("installer did not enumerate targets")
-    time.sleep(0.5)
+def _diagnostic(ser: SerialConsole, mon: Monitor) -> str:
+    return "\nserial:\n" + ser.text()[-4000:] + "\nVGA:\n" + mon.screen()
+
+
+def _wait_screen(ser: SerialConsole, mon: Monitor, predicate, description: str,
+                 timeout: float = 20.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate(mon.screen()):
+            return
+        if mon.gone:
+            break
+    raise AssertionError(description + _diagnostic(ser, mon))
+
+
+def _select_target(ser: SerialConsole, mon: Monitor, slot: str, timeout: float = 20) -> None:
     import re
+    if not _wait_serial(ser, "INSTALL_TARGETS", timeout):
+        raise AssertionError("installer did not enumerate targets" + _diagnostic(ser, mon))
+    # The enumeration marker precedes the completed VGA drawing. Do not send
+    # keyboard input while the wizard is still rendering on a slow runner.
+    _wait_screen(ser, mon, lambda screen: "Up/Down: select" in screen,
+                 "target selection screen not ready")
     slots = list(dict.fromkeys(re.findall(r"INSTALL_DEV (\d+):", ser.text())))
     if slot not in slots:
-        raise AssertionError(f"target {slot} absent from {slots}")
-    for _ in range(slots.index(slot)):
+        raise AssertionError(f"target {slot} absent from {slots}" + _diagnostic(ser, mon))
+    for target in slots[:slots.index(slot)]:
+        expected = slots[slots.index(target) + 1]
         mon.send_key("down")
+        _wait_screen(ser, mon, lambda screen: bool(re.search(r">\s*\[" + expected + r"\]", screen))
+                     and "Up/Down: select" in screen, f"target {expected} not selected")
+    _wait_screen(ser, mon, lambda screen: bool(re.search(r">\s*\[" + slot + r"\]", screen))
+                 and "Up/Down: select" in screen, f"target {slot} not selected")
     mon.send_key("ret")
     if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
-        raise AssertionError("installer did not ask for confirmation")
-    time.sleep(0.3)
+        raise AssertionError("installer did not ask for confirmation" + _diagnostic(ser, mon))
+    _wait_screen(ser, mon, lambda screen: "Left/Right: select" in screen
+                 and f"[{slot}]" in screen, "confirmation screen not ready")
+
+
+def _confirm_install(ser: SerialConsole, mon: Monitor) -> None:
     mon.send_key("right")
+    # Confirm that the Erase and Install button is highlighted before Enter.
+    # Monitor.screen() returns the text and retains the same VGA character/
+    # attribute dump; 0x70 is the wizard's selected-button attribute.
+    def erase_selected(screen: str) -> bool:
+        import re
+        if "Left/Right: select" not in screen:
+            return False
+        data = []
+        for line in mon.last_raw.splitlines():
+            match = re.match(r"^[0-9a-f]+:\s+(.*)$", line.strip())
+            if match:
+                data.extend(int(tok, 16) for tok in match.group(1).split()
+                            if tok.startswith("0x"))
+        chars = bytes(data[::2])
+        pos = chars.find(b"[ Erase and Install ]")
+        return pos >= 0 and data[pos * 2 + 1] == 0x70
+    _wait_screen(ser, mon, erase_selected, "erase option not selected")
     mon.send_key("ret")
+    if not _wait_serial(ser, "INSTALL_BEGIN", 20):
+        raise AssertionError("confirmed install did not begin" + _diagnostic(ser, mon))
+
+
+def _run_install(ser: SerialConsole, mon: Monitor, slot: str) -> None:
+    ser.send_line("install")
+    _select_target(ser, mon, slot)
+    _confirm_install(ser, mon)
+
+
+def _require_verified(ser: SerialConsole, mon: Monitor, timeout: float = 120) -> None:
+    if not _wait_serial(ser, "INSTALL_VERIFIED", timeout):
+        raise AssertionError("install did not verify" + _diagnostic(ser, mon))
+    if not _wait_serial(ser, "Installation complete", 20):
+        raise AssertionError("install did not reach completion" + _diagnostic(ser, mon))
 
 
 def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
@@ -148,16 +207,31 @@ def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify: " + ser.text()[-4000:] + "\n" + mon.screen())
-        if not _wait_serial(ser, "Installation complete", 20):
-            raise AssertionError("install did not reach completion")
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
 
     if not _boot_magic(target):
         raise AssertionError("installed disk has no boot signature")
+
+    # Independently compare the complete installed kernel with the actual
+    # optical payload, including the zero-filled final partial sector.
+    # The guest's own verification is necessary but not sufficient here.
+    with tempfile.TemporaryDirectory(prefix="kernel-compare-", dir=tmp) as work:
+        extracted = Path(work) / "KERNEL.BIN"
+        subprocess.run(["xorriso", "-osirrox", "on", "-indev", str(iso),
+                        "-extract", "/KERNEL.BIN", str(extracted)],
+                       check=True, capture_output=True)
+        expected = extracted.read_bytes()
+        if not expected:
+            raise AssertionError("empty optical kernel")
+        padded = expected + bytes((-len(expected)) % 512)
+        with target.open("rb") as disk:
+            disk.seek(33 * 512)
+            installed = disk.read(len(padded))
+        if installed != padded:
+            raise AssertionError("installed kernel or final sector padding differs from ISO")
 
     # Boot the installed disk alone (no CD).
     qemu = find_qemu()
@@ -224,16 +298,9 @@ def case_keyboard_install(iso: Path, tmp: str) -> None:
         ser = SerialConsole(ser_path)
         mon = Monitor(mon_path)
         choose_live_menu(mon, proc, "2")
-        if not _wait_serial(ser, "INSTALL_TARGETS", 90):
-            raise AssertionError("installer did not enumerate targets")
-        time.sleep(1)
-        mon.send_key("ret")
-        if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
-            raise AssertionError("keyboard selection did not reach confirmation: " + mon.screen())
-        mon.send_key("right")
-        mon.send_key("ret")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("keyboard installation did not verify: " + mon.screen())
+        _select_target(ser, mon, "0", timeout=90)
+        _confirm_install(ser, mon)
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -273,8 +340,7 @@ def case_persistence(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -312,8 +378,7 @@ def case_empty_cd_boot(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -360,6 +425,8 @@ def case_cancel_selection(iso: Path, tmp: str) -> None:
         _send(ser, "install")
         if not _wait_serial(ser, "INSTALL_TARGETS", 20):
             raise AssertionError("installer did not enumerate targets")
+        _wait_screen(ser, mon, lambda screen: "Up/Down: select" in screen,
+                     "target selection screen not ready")
         mon.send_key("esc")
         if not _wait_serial(ser, "INSTALL: cancelled", 10):
             raise AssertionError("installer did not cancel")
@@ -380,14 +447,11 @@ def case_cancel_confirmation(iso: Path, tmp: str) -> None:
         ser = SerialConsole(ser_path)
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
-        _send(ser, "install")
-        if not _wait_serial(ser, "INSTALL_TARGETS", 20):
-            raise AssertionError("installer did not enumerate targets")
-        mon.send_key("ret")
-        if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
-            raise AssertionError("installer did not ask for confirmation")
+        ser.send_line("install")
+        _select_target(ser, mon, "2")
         mon.send_key("ret")  # default Go Back, never erase
-        time.sleep(0.5)
+        _wait_screen(ser, mon, lambda screen: "Up/Down: select" in screen,
+                     "safe default did not return to target selection")
         mon.send_key("esc")
         if not _wait_serial(ser, "cancelled", 10):
             raise AssertionError("installer did not cancel after safe default Go Back")
@@ -482,8 +546,7 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
-        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -504,16 +567,9 @@ def case_chainload_menu(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         choose_live_menu(mon, proc, "4")
         choose_live_menu(mon, proc, "2")
-        if not _wait_serial(ser, "INSTALL_TARGETS", 90):
-            raise AssertionError("optical installation did not start after failed chainload: " + mon.screen())
-        time.sleep(1)
-        mon.send_key("ret")
-        if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
-            raise AssertionError("confirmation missing")
-        mon.send_key("right")
-        mon.send_key("ret")
-        if not _wait_serial(ser, "Installation complete", 120):
-            raise AssertionError("install failed")
+        _select_target(ser, mon, "2", timeout=90)
+        _confirm_install(ser, mon)
+        _require_verified(ser, mon)
     finally:
         proc.terminate()
         proc.wait(timeout=10)

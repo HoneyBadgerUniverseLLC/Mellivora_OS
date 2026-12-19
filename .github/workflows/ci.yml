@@ -55,11 +55,15 @@ jobs:
       - name: Parity scorecard
         run: make check-parity
 
-      # The baseline in benchmark/baseline.txt was recorded on a warm developer
-      # machine; a cold shared runner is 5-8x slower on the first compile and on
-      # the up-to-date scan, so this gate failed on every push regardless of the
-      # change. It stays a gate locally (`make bench-check` after `make full`);
-      # in CI it reports a regression without hiding the real jobs behind it.
+      # Compare warm build timings to the warm developer baseline. A cold
+      # compile is a different workload from the programs up-to-date scan.
+      # Its success is required and its duration remains visible in this job.
+      - name: Build programs before warm benchmark
+        run: time make programs
+
+      # Shared runners still differ from the developer host. Preserve the
+      # thresholds and reports; the host benchmark remains advisory here,
+      # while the strict same-runner guest performance gate is unchanged.
       - name: Run benchmark regression checks
         continue-on-error: true
         run: make bench-check
@@ -138,6 +142,9 @@ jobs:
 
       - name: HBFS v4 checksums, mount, writer and refusal (strict)
         run: python3 tests/test_v4_mount.py
+
+      - name: Kernel active workload and HBFS recovery (strict)
+        run: make check-kernel-hardening check-hbfs-v4-recovery CHECK_ALLOW_SKIP=0
 
       - name: HBFS repair cases (13 scenarios, strict)
         run: make check-repair-cases CHECK_ALLOW_SKIP=0

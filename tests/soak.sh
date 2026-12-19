@@ -25,8 +25,12 @@
 #
 # Env:
 #   SOAK_MINUTES=1        how long to soak (the exit test uses 1440)
-#   SOAK_ROUNDS=0         how many load rounds per command (0 = one per minute)
+#   SOAK_ROUNDS=32        jobs per stress command
+#   SOAK_LOG=PATH         optional persistent serial transcript
 #   SOAK_SMP=4            processors
+#   SOAK_ACCEL=tcg        explicit QEMU accelerator (kvm on an x86 Linux host)
+#   SOAK_QEMU_LOG=PATH    optional persistent QEMU stderr transcript
+#   SOAK_VM_REPEATS=0     extra vmtest3/vmtest5 pairs in the same guest
 #   SOAK_ALLOW_SKIP=1     exit 0 instead of failing when QEMU is missing
 #
 # Exits 0 when the machine survived, 1 otherwise.
@@ -36,8 +40,9 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${1:-${ROOT}/mellivora.img}"
 MINUTES="${SOAK_MINUTES:-1}"
-ROUNDS="${SOAK_ROUNDS:-0}"
+ROUNDS="${SOAK_ROUNDS:-32}"
 SMP="${SOAK_SMP:-4}"
+ACCEL="${SOAK_ACCEL:-tcg}"
 ALLOW_SKIP="${SOAK_ALLOW_SKIP:-0}"
 
 fail() { printf '  FAIL  %s\n' "$*" >&2; exit 1; }
@@ -50,34 +55,51 @@ if [ -z "$qemu" ]; then
     [ "$ALLOW_SKIP" = "1" ] && { echo "  SKIP  soak: no QEMU found"; exit 0; }
     fail "soak: no QEMU found (install qemu-system-x86, or set SOAK_ALLOW_SKIP=1)"
 fi
+case "$ACCEL" in tcg|kvm|hvf|whpx) ;; *) fail "unsupported accelerator: $ACCEL";; esac
 [ -f "$IMAGE" ] || fail "soak: no disk image at $IMAGE (run 'make full' first)"
 
-# A round per minute unless told otherwise: the point is continuous load, not
-# one big burst at the start.
-if [ "$ROUNDS" = "0" ]; then
-    ROUNDS=$(awk -v m="$MINUTES" 'BEGIN { r = int(m * 60); if (r < 1) r = 1; print r }')
-fi
+# Preserve legacy zero as the fixed default job count.
+[ "$ROUNDS" != "0" ] || ROUNDS=32
 
-work="$(mktemp -d)"
+# Write only to an isolated disk, so even a failed soak cannot change its
+# input image. Check the volume both before and after the stress.
+work="$(mktemp -d)" || fail "cannot create private soak directory"
 trap 'rm -rf "$work"' EXIT
+disk="$work/soak.img"
+if [ "$(uname -s)" = Darwin ]; then
+    cp -c "$IMAGE" "$disk" || cp "$IMAGE" "$disk" || fail "cannot copy disk"
+else
+    cp --reflink=auto --sparse=always "$IMAGE" "$disk" || fail "cannot copy disk"
+fi
+python3 "$ROOT/tools/fsck_hbfs.py" "$disk" --strict || fail "initial fsck"
 sock="$work/serial.sock"
-log="$work/soak.log"
+log="${SOAK_LOG:-$work/soak.log}"
+qemu_log="${SOAK_QEMU_LOG:-$log.qemu}"
+# Use an exclusive transcript, never truncate an earlier test.
+( set -C; : > "$log" ) || fail "serial transcript already exists or cannot be written"
+( set -C; : > "$qemu_log" ) || fail "QEMU transcript already exists or cannot be written"
+printf '  accelerator: %s; QEMU log: %s\n' "$ACCEL" "$qemu_log"
 
-python3 -u - "$IMAGE" "$sock" "$SMP" "$ROUNDS" "$MINUTES" "$log" "$qemu" <<'PY'
+python3 -u - "$disk" "$sock" "$SMP" "$ROUNDS" "$MINUTES" "$log" "$qemu" "$ACCEL" "$qemu_log" <<'PY'
 import os
+import re
 import subprocess
 import sys
 import time
 
-image, sock, smp, rounds, minutes, log, qemu = sys.argv[1:8]
+image, sock, smp, rounds, minutes, log, qemu, accel, qemu_log = sys.argv[1:10]
 rounds, minutes = int(rounds), float(minutes)
+vm_repeats = int(os.environ.get("SOAK_VM_REPEATS", "0"))
+if vm_repeats < 0:
+    sys.exit("SOAK_VM_REPEATS must be nonnegative")
 
+qemu_stderr = open(qemu_log, "a", encoding="utf-8")
 proc = subprocess.Popen(
-    [qemu, "-m", "512", "-smp", smp,
+    [qemu, "-accel", accel, "-m", "512", "-smp", smp, "-nic", "none",
      "-drive", f"file={image},format=raw,if=ide,cache=writethrough",
      "-boot", "c", "-display", "none", "-no-reboot",
      "-serial", f"unix:{sock},server=on,wait=on"],
-    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stdout=subprocess.DEVNULL, stderr=qemu_stderr)
 
 def log_write(text):
     with open(log, "a", encoding="utf-8") as handle:
@@ -85,20 +107,23 @@ def log_write(text):
 
 def fail(message):
     print(f"  FAIL  {message}", file=sys.stderr)
-    proc.kill()
+    if proc.poll() is None:
+        proc.kill()
     sys.exit(1)
 
 try:
     # Wait for the guest to be up.
-    deadline = time.time() + 120
+    deadline = time.monotonic() + 120
     buf = b""
     import socket
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
         try:
             s.connect(sock)
             break
         except (FileNotFoundError, ConnectionRefusedError):
+            if proc.poll() is not None:
+                fail(f"QEMU exited before boot (see {qemu_log})")
             time.sleep(0.1)
     else:
         fail("the machine never came up")
@@ -113,12 +138,17 @@ try:
                 return
             if not chunk:
                 return
+            # Keep a short overlap for diagnostics split across reads.
+            scan = buf[-128:] + chunk
             buf += chunk
             log_write(chunk.decode("utf-8", "replace"))
+            if re.search(rb"CPU EXCEPTION|double fault|triple fault|PAGE FAULT|"
+                         rb"KERNEL PANIC|\[fault\] task killed", scan, re.I):
+                fail("unexpected fault in serial transcript")
 
-    deadline = time.time() + 120
+    deadline = time.monotonic() + 120
     while b"MELLIVORA_BOOT_OK" not in buf:
-        if time.time() > deadline:
+        if time.monotonic() > deadline:
             fail("the boot marker never appeared")
         pump()
         time.sleep(0.05)
@@ -127,9 +157,9 @@ try:
     # that is not listening yet loses the line, and a lost line looks exactly
     # like a machine that stopped answering - so wait for the shell to say it
     # is ready, which it does once, on COM1.
-    deadline = time.time() + 120
+    deadline = time.monotonic() + 120
     while b"SHELL_READY" not in buf:
-        if time.time() > deadline:
+        if time.monotonic() > deadline:
             fail("the shell never said it was ready")
         pump()
         time.sleep(0.05)
@@ -145,49 +175,58 @@ try:
     guest_markers = {"fs_meta_test": "FS_META_OK", "vmtest3": "VM3_OK",
                      "vmtest5": "VM5_OK", "fs_mkdir_test": "CRASH_LOOP_OK"}
 
-    started = time.time()
-    end = started + minutes * 60
+    def run_guest(name):
+        global guest_sent
+        marker = guest_markers[name].encode()
+        before_guest = buf.count(marker)
+        s.sendall((name + "\n").encode())
+        guest_sent += 1
+        guest_deadline = time.monotonic() + 180
+        while buf.count(marker) <= before_guest:
+            pump()
+            if any(bad in buf for bad in (b"FS_META_FAIL", b"VMTEST3_FAIL",
+                                          b"VMTEST5_FAIL", b"CRASH_LOOP_FAIL")):
+                fail(f"{name} reported a failure during the soak")
+            if proc.poll() is not None:
+                fail("QEMU exited during the soak")
+            if time.monotonic() > guest_deadline:
+                fail(f"{name} never finished during the soak")
+            time.sleep(0.2)
+        print(f"  guest {name}: {guest_markers[name]}", flush=True)
+
+    end = time.monotonic() + minutes * 60
     rounds_sent = 0
     guest_sent = 0
-    while time.time() < end:
+    while time.monotonic() < end:
+        before = buf.count(b"SMP_STRESS_OK")
         s.sendall(f"smpstress {rounds}\n".encode())
         rounds_sent += 1
         print(f"  round {rounds_sent}: smpstress {rounds}", flush=True)
-        # Wait for this round's verdict before sending the next one: a round
-        # that never finishes is the failure this test exists to catch, and it
-        # is caught as silence rather than as a timeout on a command.
-        before = buf.count(b"SMP_STRESS_OK") + buf.count(b"SMP_STRESS_FAIL")
-        round_deadline = time.time() + 300
+        round_deadline = time.monotonic() + 300
         while True:
             pump()
             if b"SMP_STRESS_FAIL" in buf:
                 fail("a load round reported allocation errors")
             if proc.poll() is not None:
                 fail("QEMU exited during the soak")
-            if buf.count(b"SMP_STRESS_OK") + buf.count(b"SMP_STRESS_FAIL") > before:
+            if buf.count(b"SMP_STRESS_OK") > before:
                 break
-            if time.time() > round_deadline:
+            if time.monotonic() > round_deadline:
                 fail("a load round never finished: the machine stopped answering")
             time.sleep(0.2)
+        # Alternate real VM/filesystem workloads throughout the soak, not
+        # merely after the timer expires.
+        run_guest(guests[(rounds_sent - 1) % len(guests)])
 
-    # The user-program half of the mixed load, once more with feeling, and the
-    # marker has to be the program's own verdict rather than a prompt.
+    # Even a short smoke must exercise all four workload types at least once.
     for name in guests:
-        marker = guest_markers[name].encode()
-        before_guest = buf.count(marker)
-        s.sendall((name + "\n").encode())
-        guest_sent += 1
-        guest_deadline = time.time() + 180
-        while buf.count(marker) <= before_guest:
-            pump()
-            if b"SMP_STRESS_FAIL" in buf:
-                fail(f"{name} reported a failure during the soak")
-            if proc.poll() is not None:
-                fail("QEMU exited during the soak")
-            if time.time() > guest_deadline:
-                fail(f"{name} never finished during the soak")
-            time.sleep(0.2)
-        print(f"  guest {name}: {guest_markers[name]}", flush=True)
+        run_guest(name)
+
+    # Each pair forks four children. Forty pairs exceed MAX_TASKS (128)
+    # without restarting the guest, detecting leaked waitpid zombies.
+    for _ in range(vm_repeats):
+        run_guest("vmtest3")
+        run_guest("vmtest5")
 
     # Still alive, still answering? The command has to be one whose answer
     # reaches COM1 - a machine that is alive but not reading the console is
@@ -197,9 +236,9 @@ try:
     # kernel are all still working.
     before_answer = buf.count(b"QUOTA_OK")
     s.sendall(b"quota\n")
-    deadline = time.time() + 120
+    deadline = time.monotonic() + 120
     answered = False
-    while time.time() < deadline:
+    while time.monotonic() < deadline:
         pump()
         if buf.count(b"QUOTA_OK") > before_answer:
             answered = True
@@ -219,6 +258,12 @@ try:
     print(f"  PASS  {smp} processors, {rounds_sent} load rounds and "
           f"{guest_sent} user programs, {minutes:g} minutes, still answering")
 finally:
-    proc.kill()
+    if proc.poll() is None:
+        proc.kill()
     proc.wait()
+    qemu_stderr.close()
 PY
+
+status=$?
+python3 "$ROOT/tools/fsck_hbfs.py" "$disk" --strict || fail "post-soak fsck"
+exit "$status"

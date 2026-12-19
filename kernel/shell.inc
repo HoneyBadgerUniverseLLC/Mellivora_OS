@@ -100,10 +100,12 @@ shell_idle:
 shell_main:
         mov esp, KERNEL_STACK
 
-        ; If control returned from Burrows, force one final console reset
-        ; here after the GUI has fully unwound.
+        ; Restore text mode if requested by the graphics path.
+        cmp byte [vbe_active], 1
+        je .shell_restore_text
         cmp byte [vbe_restore_pending], 1
         jne .shell_console_ready
+.shell_restore_text:
         mov byte [vbe_restore_pending], 0
         call vbe_restore_text
         call vga_init
@@ -2354,18 +2356,6 @@ shell_dispatch_core:
         call str_starts_with
         jc .cmd_mouse
 
-        mov edi, cmd_gui_str
-        call str_starts_with
-        jc .cmd_gui
-
-        mov edi, cmd_logonui_str
-        call str_starts_with
-        jc .cmd_logonui
-
-        mov edi, cmd_props_str
-        call str_starts_with
-        jc .cmd_props
-
         mov edi, cmd_gfx_str
         call str_starts_with
         jc .cmd_gfx
@@ -2389,10 +2379,6 @@ shell_dispatch_core:
         mov edi, cmd_arp_str
         call str_starts_with
         jc .cmd_arp
-
-        mov edi, cmd_scrsaver_str
-        call str_starts_with
-        jc .cmd_scrsaver
 
         mov edi, cmd_sc_str
         call str_starts_with
@@ -3239,35 +3225,6 @@ shell_dispatch_core:
         call gfx_report
         ret
 
-.cmd_gui:
-        call gui_desktop_main
-        ; If Burrows returns directly instead of tail-jumping back into
-        ; the shell, force the text console restore here as well.
-        call vbe_restore_text
-        call vga_init
-        mov byte [vbe_restore_pending], 0
-        ret
-
-.cmd_logonui:
-        cmp dword [sess_current], 0
-        jne .logonui_active
-        mov byte [gui_login_required], 1
-        call gui_desktop_main
-        call vbe_restore_text
-        call vga_init
-        mov byte [vbe_restore_pending], 0
-        ret
-.logonui_active:
-        mov esi, burrows_login_active
-        call serial_print
-        mov esi, msg_logonui_active
-        call vga_print
-        ret
-
-.cmd_props:
-        call cmd_props
-        ret
-
 .cmd_whoami:
         call sess_whoami
         ret
@@ -3632,62 +3589,6 @@ shell_dispatch_core:
 
 .cmd_arp:
         call cmd_arp_show
-        ret
-
-.cmd_scrsaver:
-        mov esi, line_buffer
-        mov edi, cmd_scrsaver_str
-        call str_starts_with
-        call skip_spaces
-        cmp byte [esi], 0
-        je .scrsaver_show
-
-        ; Parse mode number (0-4)
-        movzx eax, byte [esi]
-        sub eax, '0'
-        cmp eax, 4
-        ja .scrsaver_usage
-        mov [scr_mode], al
-        mov esi, msg_scrsaver_set
-        call vga_print
-        movzx eax, byte [scr_mode]
-        add al, '0'
-        call vga_putchar
-        mov al, ' '
-        call vga_putchar
-        mov al, '('
-        call vga_putchar
-        movzx eax, byte [scr_mode]
-        mov esi, [scr_mode_names + eax*4]
-        call vga_print
-        mov al, ')'
-        call vga_putchar
-        call vga_newline
-        ret
-
-.scrsaver_show:
-        mov esi, msg_scrsaver_cur
-        call vga_print
-        movzx eax, byte [scr_mode]
-        add al, '0'
-        call vga_putchar
-        mov al, ' '
-        call vga_putchar
-        mov al, '('
-        call vga_putchar
-        movzx eax, byte [scr_mode]
-        mov esi, [scr_mode_names + eax*4]
-        call vga_print
-        mov al, ')'
-        call vga_putchar
-        call vga_newline
-        mov esi, msg_scrsaver_help
-        call vga_print
-        ret
-
-.scrsaver_usage:
-        mov esi, msg_scrsaver_help
-        call vga_print
         ret
 
 ;---------------------------------------
@@ -8102,8 +8003,6 @@ cmd_exec_program:
         mov [.exec_task], eax
         test eax, eax
         jz .exec_clear_window
-        cmp byte [gui_launch_flag], 1
-        je .exec_clear_window           ; a GUI launch creates a task
         mov eax, [eax + TCB_USTACK]
         test eax, eax
         jnz .exec_have_top              ; exec in place keeps the top it has
@@ -8145,11 +8044,6 @@ cmd_exec_program:
         mov byte [eax + 10], 0x80
         lea edx, [eax + 4]
         mov [eax], edx                  ; return address into the trampoline
-
-        ; GUI launch (Burrows): create the task READY and return so the
-        ; desktop can start it later and other GUI apps keep running.
-        cmp byte [gui_launch_flag], 1
-        je .exec_gui_task
 
         ; If a task is already running, this exec came from SYS_EXEC. execve
         ; replaces the current image, it does not create a second process: reusing
@@ -8280,6 +8174,7 @@ cmd_exec_program:
         mov dword [tss_struct + 4], KERNEL_STACK
 
 .exec_legacy_iret:
+        FLAT_DATA_SEGS
         mov eax, [program_stack_top]
         mov ebx, [program_entry]
         push dword USER_DS      ; SS3
@@ -8290,18 +8185,6 @@ cmd_exec_program:
         push ebx                ; EIP
         iretd
         ; SYS_EXIT will jump to shell_main, we never return here
-
-;-----------------------------------------------------------------------
-; .exec_gui_task - create a READY GUI task without switching to it
-;   Returns CF=0, EAX = task id; CF=1 on failure.
-;
-; The program is already loaded at PROGRAM_BASE in the master directory. Give
-; the new task a private copy of that window before the next launch overwrites
-; it, then switch back to the master directory.
-;-----------------------------------------------------------------------
-.exec_gui_task:
-        mov byte [.exec_want_bg], 0
-        jmp .exec_spawn_task
 
 ;-----------------------------------------------------------------------
 ; .exec_spawn_task - create a task with its own copy of the program window
@@ -9939,59 +9822,6 @@ cmd_ln:
 ; can be edited with single keys. The sheet is a standalone screen, so it
 ; works with or without the desktop running.
 ;---------------------------------------
-cmd_props:
-        pushad
-        call skip_spaces
-        cmp byte [esi], 0
-        je .props_usage
-
-        mov edi, props_name_buf
-        xor ecx, ecx
-.props_copy:
-        mov al, [esi]
-        cmp al, ' '
-        je .props_copied
-        cmp al, 0
-        je .props_copied
-        mov [edi], al
-        inc edi
-        inc esi
-        inc ecx
-        cmp ecx, 127
-        jb .props_copy
-.props_copied:
-        mov byte [edi], 0
-        cmp byte [props_name_buf], 0
-        je .props_usage
-
-        cmp byte [vbe_available], 0
-        je .props_no_vbe
-
-        ; Enter graphics, show the sheet, then return to the text console.
-        mov eax, GUI_SCREEN_W
-        mov ebx, GUI_SCREEN_H
-        mov ecx, GUI_BPP
-        call vbe_set_mode
-        mov dword [mouse_max_x], GUI_SCREEN_W - 1
-        mov dword [mouse_max_y], GUI_SCREEN_H - 1
-        mov dword [mouse_scale], 1
-        call gui_props_screen
-        call vbe_restore_text
-        call vga_init
-        mov byte [vbe_restore_pending], 0
-        popad
-        ret
-.props_no_vbe:
-        mov esi, msg_props_no_vbe
-        call vga_print
-        popad
-        ret
-.props_usage:
-        mov esi, msg_props_usage
-        call vga_print
-        popad
-        ret
-
 ;---------------------------------------
 ; Command: chmod <octal> <filename>
 ; Change file permission bits

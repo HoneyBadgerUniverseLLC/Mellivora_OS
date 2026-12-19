@@ -218,7 +218,7 @@ h_child:    dd 0
 pid_a:      dd 0
 child_exit: dd 0
 pid_b:      dd 0
-ev_name:    db "/xwait_ev", 0
+ev_name:    db "\Sessions\0\BaseNamedObjects\CrossWaitEvent", 0
 msg_ok:             db "XWAIT_OK", 10, 0
 msg_fail_create:    db "XWAIT_FAIL_CREATE", 10, 0
 msg_fail_a:         db "XWAIT_FAIL_A_EXIT=", 0

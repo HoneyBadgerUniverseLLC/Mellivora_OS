@@ -114,8 +114,9 @@ idt_init:
         lidt [idt_descriptor]
         ret
 
-; Set IDT gate: ECX=vector, EAX=handler address
+; Set IDT gate: ECX=vector, EAX=handler address (preserved)
 idt_set_gate:
+        push eax
         push edi
         mov edi, idt_table
         push ecx
@@ -131,4 +132,5 @@ idt_set_gate:
         mov word [edi+6], ax    ; Offset high
 
         pop edi
+        pop eax
         ret

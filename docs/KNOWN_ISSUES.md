@@ -1,12 +1,11 @@
-# Known issues — Mellivora 15.2.0
+# Known issues — Mellivora 16.0.0
 
-This is the open-issue list for the 15.2.0 release. It is deliberately short:
+This is the open-issue list for the 16.0.0 release candidate. It is deliberately short:
 anything that is fixed has its own entry in [CHANGELOG](../CHANGELOG.md) and the
-qualification ledger ([docs/release-15.2.0/QUALIFICATION.md](release-15.2.0/QUALIFICATION.md)).
+qualification ledger ([release notes](release-16/RELEASE-NOTES.md)).
 
 Severity is about the effect on a user of the release, not about how hard the
-fix is. `HIGH` items normally block publication; the maintainer explicitly authorized
-15.2.0 publication before final CI completed. `MEDIUM` and `LOW` items may
+fix is. `HIGH` items normally block publication. `MEDIUM` and `LOW` items may
 ship if documented here.
 
 ## Open
@@ -37,19 +36,18 @@ multiple controllers, nested hubs and xHCI are not comprehensively supported.
 Installation and disk-only boot succeeded in interactive QEMU testing. Eject
 the ISO before restarting, or select option 4 on the optical boot menu.
 
-### LOW — keyboard repeat and experimental desktop
+### LOW — keyboard repeat
 
-Keyboard repeat is functional but slow in the PS/2 control. Burrows is
-experimental and is not a release acceptance gate.
+Keyboard repeat is functional but slow in the PS/2 control. The desktop experiment has been archived.
 
-### HIGH — final CI was pending at publication
+### Qualification boundaries
 
-The corrected multi-device regression passed all 37 checks locally; the
-preceding candidate passed the installer ISO and live/native install checks.
-The final release commit was published on December 13, 2026 while full CI
-was running. See [release-commit CI](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/runs/49117829686)
-and [installer packaging](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/runs/49117845333)
-for the actual results. Do not infer final qualification from the release tag.
+The December 17 practical installation, shell, task-lifetime, HBFS and
+fault-recovery checks cover their identified development commits. The
+16.0 candidate requires focused final artifact checks. Long-duration,
+full strict CI and bare-metal qualification are separate; see the
+release notes. F8 maintenance mode is not included: the initial
+trial failed and is deferred rather than advertised.
 
 ### MEDIUM — a directory whose own block is marked free is not repaired
 

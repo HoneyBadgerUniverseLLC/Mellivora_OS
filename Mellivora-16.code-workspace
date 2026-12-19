@@ -1,0 +1,40 @@
+{
+  "folders": [
+    {
+      "name": "Mellivora/OS 16 \u2014 Magnum Opus",
+      "path": "."
+    }
+  ],
+  "settings": {
+    "window.title": "Mellivora/OS 16 \u2014 ${activeEditorShort}",
+    "editor.formatOnSave": false,
+    "files.watcherExclude": {
+      "**/.git/**": true,
+      "**/.build/**": true
+    },
+    "search.exclude": {
+      "**/.build/**": true,
+      "**/*.lst": true,
+      "**/.populate_cache/**": true
+    },
+    "files.associations": {
+      "*.inc": "asm-intel-x86-generic",
+      "*.asm": "asm-intel-x86-generic"
+    },
+    "files.exclude": {
+      "**/.build": true,
+      "**/__pycache__": true,
+      "**/.mypy_cache": true,
+      "**/.populate_cache": true,
+      "**/*.lst": true
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-vscode.cpptools",
+      "github.copilot-chat",
+      "13xforever.language-x86-64-assembly",
+      "ms-python.python"
+    ]
+  }
+}

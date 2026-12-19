@@ -54,7 +54,6 @@ cpu_local_init:
         mov ebx, eax
         shl eax, 6                      ; CPU_BLOCK_SIZE = 64
         lea edi, [cpu_blocks + eax]
-        mov [.cli_block], edi
 
         ; Zero it, then fill it: a stale CPU_ONLINE from a previous machine
         ; state would make every other processor think this one is working.
@@ -63,7 +62,7 @@ cpu_local_init:
         cld
         rep stosd
 
-        mov edi, [.cli_block]
+        sub edi, CPU_BLOCK_SIZE
         mov [edi + CPU_ID], ebx
         mov [edi + CPU_SELF], edi
         mov dword [edi + CPU_ONLINE], 1
@@ -82,7 +81,6 @@ cpu_local_init:
         mov dword [esp + 28], 0
         popad
         ret
-.cli_block: dd 0
 
 ;-----------------------------------------------------------------------
 ; cpu_id - which processor is asking?

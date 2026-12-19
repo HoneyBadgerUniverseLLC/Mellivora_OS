@@ -4,11 +4,23 @@
 
 ; Default handler for unregistered interrupts
 isr_default:
+        IRQ_FLAT_DATA_SEGS
         iretd
 
 ; Exception handler for exceptions WITHOUT error code
 isr_exception_noerr:
+        IRQ_FLAT_DATA_SEGS
         ; Stack: [EIP] [CS] [EFLAGS]
+        ; A supervisor exception must not restart the shell with damaged state.
+        test byte [esp + 4], 3
+        jnz .exc_user
+        mov eax, [esp]
+        movzx ebx, word [esp + 4]
+        xor ecx, ecx
+        xor edx, edx
+        mov esi, recovery_kind_noerr
+        jmp recovery_fatal_stop
+.exc_user:
         ; Save the faulting EIP for display
         push eax
         mov eax, [esp + 4]      ; EIP is at esp+4 (after our push eax)
@@ -17,24 +29,13 @@ isr_exception_noerr:
         mov [exc_cs], eax
         pop eax
 
-        ; A user-mode fault while Burrows is up is not fatal: kill just that
-        ; application and let the desktop carry on.
-        cmp byte [gui_desktop_active], 1
-        jne .exc_noerr_body
-        test dword [exc_cs], 3
-        jz .exc_noerr_body
-        call gui_fault_recover          ; never returns
-
 .exc_noerr_body:
         pushad
         ; Make the report visible: leave VBE for text mode, whether the fault
         ; came from the desktop or from a full-screen graphics program.
-        cmp byte [gui_desktop_active], 0
-        jne .exc_noerr_restore
         cmp byte [vbe_active], 0
         je .exc_noerr_text_ok
 .exc_noerr_restore:
-        mov byte [gui_desktop_active], 0
         call vbe_restore_text
 .exc_noerr_text_ok:
         call vga_set_error
@@ -51,29 +52,25 @@ isr_exception_noerr:
         call exc_dump_regs
         call vga_reset_color
         popad
-        ; Recover: a ring 3 fault killed only the offending task; a kernel
-        ; fault leaves nothing safe to return to, so the shell restarts.
+        ; Only the ring-3 path reaches this point.
         mov esp, KERNEL_STACK
-        ; Only a user-mode fault is recoverable by killing the task; a kernel
-        ; fault leaves state we cannot trust, so the shell restarts instead.
-        test dword [exc_cs], 3
-        jz .exc_noerr_fatal
-        cmp byte [gui_desktop_active], 1
-        je .exc_noerr_back_gui
         call fault_kill_current_task
-        sti
-        jmp shell_main
-.exc_noerr_back_gui:
-        call fault_kill_current_task
-        sti
-        jmp gui_desktop_resume
-.exc_noerr_fatal:
         sti
         jmp shell_main
 
 ; Exception handler for exceptions WITH error code
 isr_exception_err:
+        IRQ_FLAT_DATA_SEGS
         ; Stack: [ErrorCode] [EIP] [CS] [EFLAGS]
+        test byte [esp + 8], 3
+        jnz .exc_user
+        mov eax, [esp + 4]
+        movzx ebx, word [esp + 8]
+        mov ecx, [esp]
+        xor edx, edx
+        mov esi, recovery_kind_err
+        jmp recovery_fatal_stop
+.exc_user:
         push eax
         mov eax, [esp + 8]      ; EIP is at esp+8 (errcode + push eax)
         mov [exc_eip], eax
@@ -83,24 +80,13 @@ isr_exception_err:
         mov [exc_cs], eax
         pop eax
 
-        ; A user-mode fault while Burrows is up is not fatal: kill just that
-        ; application and let the desktop carry on.
-        cmp byte [gui_desktop_active], 1
-        jne .exc_err_body
-        test dword [exc_cs], 3
-        jz .exc_err_body
-        call gui_fault_recover          ; never returns
-
 .exc_err_body:
         pushad
         ; Make the report visible: leave VBE for text mode, whether the fault
         ; came from the desktop or from a full-screen graphics program.
-        cmp byte [gui_desktop_active], 0
-        jne .exc_err_restore
         cmp byte [vbe_active], 0
         je .exc_err_text_ok
 .exc_err_restore:
-        mov byte [gui_desktop_active], 0
         call vbe_restore_text
 .exc_err_text_ok:
         call vga_set_error
@@ -125,20 +111,8 @@ isr_exception_err:
         ; Recover: a ring 3 fault kills only the offending task, so the shell
         ; and the rest of the system stay alive.
         mov esp, KERNEL_STACK
-        ; Only a user-mode fault is recoverable by killing the task; a kernel
-        ; fault leaves state we cannot trust, so the shell restarts instead.
-        test dword [exc_cs], 3
-        jz .exc_fatal_shell1
-        cmp byte [gui_desktop_active], 1
-        je .exc_back_desktop1
+        ; Only the ring-3 path reaches this point.
         call fault_kill_current_task
-        sti
-        jmp shell_main
-.exc_back_desktop1:
-        call fault_kill_current_task
-        sti
-        jmp gui_desktop_resume
-.exc_fatal_shell1:
         sti
         jmp shell_main
 
@@ -272,6 +246,7 @@ serial_exc_dump:
         ret
 
 irq_stub:
+        IRQ_FLAT_DATA_SEGS
         pushad
         xor al, al              ; master-only line
         call irq_eoi
@@ -280,6 +255,7 @@ irq_stub:
 
 ; IRQ stub for the lines a slave controller used to serve (8-15)
 irq_stub_pic2:
+        IRQ_FLAT_DATA_SEGS
         pushad
         mov al, 8
         call irq_eoi
@@ -290,6 +266,7 @@ irq_stub_pic2:
 ; Also handles preemptive multitasking: when a user-mode task is
 ; running, counts ticks and switches on quantum expiry.
 irq_timer:
+        IRQ_FLAT_DATA_SEGS
         pushad
         inc dword [tick_count]
 
@@ -629,8 +606,6 @@ kbd_handle_scancode:
         call shell_redir_reset
         call vga_reset_color
         sti
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
         jmp shell_main
 .no_ctrl:
 .store_key:
@@ -730,7 +705,7 @@ kbd_handle_scancode:
         mov al, KEY_UP
         cmp byte [kb_alt], 1
         jne .store_key
-        mov al, 0x95            ; Alt+Up — maximize
+        mov al, 0x98            ; Alt+Up — maximize (distinct from Ctrl+Esc 0x95)
         jmp .store_key
 .ext_down:
         mov al, KEY_DOWN
@@ -763,6 +738,7 @@ kbd_handle_scancode:
 
 ; IRQ1: Keyboard interrupt
 irq_keyboard:
+        IRQ_FLAT_DATA_SEGS
         in al, KB_DATA
         call kbd_handle_scancode
         mov al, 1               ; the keyboard line

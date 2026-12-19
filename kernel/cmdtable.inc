@@ -164,12 +164,8 @@ cmd_table:
         CMDENT cmd_unset_str, CAT_SCRIPT, sum_unset, det_unset
         CMDENT nm_while, CAT_SCRIPT, sum_while, det_while   ; dispatches cmd_while_str
         CMDENT cmd_beep_str, CAT_DISPLAY, sum_beep, det_beep
-        CMDENT cmd_gui_str, CAT_DISPLAY, sum_gui, det_gui
-        CMDENT cmd_logonui_str, CAT_DISPLAY, sum_logonui, det_logonui
-        CMDENT cmd_props_str, CAT_FILES, sum_props, det_props
         CMDENT cmd_gfx_str, CAT_DISPLAY, sum_gfx, det_gfx
         CMDENT cmd_mouse_str, CAT_DISPLAY, sum_mouse, det_mouse
-        CMDENT cmd_scrsaver_str, CAT_DISPLAY, sum_scrsaver, det_scrsaver
         CMDENT cmd_arp_str, CAT_NETWORK, sum_arp, det_arp
         CMDENT cmd_dhcp_str, CAT_NETWORK, sum_dhcp, det_dhcp
         CMDENT cmd_ifconfig_str, CAT_NETWORK, sum_ifconfig, det_ifconfig
@@ -192,7 +188,7 @@ catname_files: db "Files and directories", 0
 catname_text: db "Text tools", 0
 catname_process: db "Jobs and processes", 0
 catname_script: db "Scripting and environment", 0
-catname_display: db "Display and desktop", 0
+catname_display: db "Display and graphics", 0
 catname_network: db "Network", 0
 
 ; Display names for keywords whose dispatcher string ends in a space.
@@ -419,8 +415,8 @@ det_acpi:
         db "  DSDT that shutdown writes. ACPI is taken over at boot, so those", 0x0A
         db "  registers are this kernel's, not the firmware's.", 0x0A, 0
 sum_quota: db "How much disk each user holds, and what the ceiling is", 0
-sum_key: db "Named secrets the volume cipher reads: add, list, delete", 0
-sum_crypt: db "Encrypt the volume (AES-256-XTS) and open it with a stored key", 0
+sum_key: db "Named in-memory secrets: add, list, delete", 0
+sum_crypt: db "Report retirement of experimental volume encryption", 0
 sum_sett: db "The configuration store: typed values under \Registry", 0
 det_sett:
         db "sett set PATH NAME u32 N|str TEXT|bin HEX|secret HEX", 0x0A
@@ -440,11 +436,8 @@ det_key:
         db "  are forgotten at reboot. A secret is never printed back.", 0x0A
         db 0
 det_crypt:
-        db "crypt status | crypt format KEY confirm | crypt unlock KEY", 0x0A
-        db "  format destroys the volume and stamps it with KEY from the store;", 0x0A
-        db "  every 4 KiB block from the end of the journal up is AES-256-XTS.", 0x0A
-        db "  A volume whose key is missing is refused, not formatted.", 0x0A
-        db 0
+        db "crypt: retired from standard 16.0.0; no volume changes.", 0x0A
+        db "  Encrypted media is refused. See Experiment/Encryption.", 0x0A, 0
 det_quota:
         db "quota [set UID BLOCKS | rebuild]", 0x0A
         db "  Show the per-user accounting: blocks held and the ceiling,", 0x0A
@@ -781,7 +774,6 @@ sum_beep: db "Beep the PC speaker", 0
 det_beep:
         db "beep", 0x0A
         db "  Sound the PC speaker briefly.", 0x0A, 0
-sum_gui: db "Enter the graphical desktop", 0
 sum_gfx: db "Report the display engine and prove it", 0
 det_gfx:
         db "gfx", 0x0A
@@ -790,20 +782,6 @@ det_gfx:
         db "  16 and 8 bpp) is drawn into a scratch page - fill, rectangle,", 0x0A
         db "  colour-keyed blit, clip, gamma and line - and the pixels are read", 0x0A
         db "  back and compared. Prints GFX_SELFTEST_OK or GFX_SELFTEST_FAIL.", 0x0A, 0
-det_gui:
-        db "burrows", 0x0A
-        db "  Start the Burrows desktop. Ctrl+C returns to the text shell.", 0x0A, 0
-sum_logonui: db "Authenticate graphically and start Burrows", 0
-det_logonui:
-        db "logonui", 0x0A
-        db "  Open the graphical user-name and password screen. Tab changes", 0x0A
-        db "  fields, Enter submits, and Escape cancels to the shell.", 0x0A
-        db "  Press F2 to create an account with a confirmed password.", 0x0A, 0
-sum_props: db "Edit a file's properties in a graphical property sheet", 0
-det_props:
-        db "props FILE", 0x0A
-        db "  Open a property sheet for FILE. x = executable (755),", 0x0A
-        db "  w = writable (644), r = read-only (444), Escape closes.", 0x0A, 0
 sum_assoc: db "Set or inspect per-user file type handlers", 0
 det_assoc:
         db "assoc [.EXT [PROGRAM|delete]]", 0x0A
@@ -818,10 +796,6 @@ sum_mouse: db "Mouse status", 0
 det_mouse:
         db "mouse", 0x0A
         db "  Show the pointer position and button state.", 0x0A, 0
-sum_scrsaver: db "Start the screensaver", 0
-det_scrsaver:
-        db "scrsaver", 0x0A
-        db "  Run the screensaver until a key is pressed.", 0x0A, 0
 sum_arp: db "ARP table", 0
 det_arp:
         db "arp", 0x0A
@@ -870,7 +844,7 @@ det_shift:
 help_all_word: db "all", 0
 read_default_name: db "REPLY", 0
 msg_exit_hint: db "  exit ends a script or function; use shutdown or reboot to leave Mellivora.", 0x0A, 0
-help_title: db "HB Lair v15.0 commands:", 0x0A, 0
+help_title: db "HB Lair v16.0 commands:", 0x0A, 0
 msg_did_you_mean: db "  Did you mean '", 0
 msg_quote_end: db "'?", 0x0A, 0
 msg_unknown_pre: db "Unknown command '", 0

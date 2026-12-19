@@ -89,7 +89,7 @@ p1:
         db 'Welcome!', 10, 10
         db 'Mellivora is a tiny but complete operating system written entirely', 10
         db 'in x86 assembly. It boots in under a second and gives you a UNIX-y', 10
-        db 'shell, a graphical desktop (Burrows), networking, and a small but', 10
+        db 'shell, standalone graphics, networking, and a small but', 10
         db 'growing app suite.', 10, 10
         db 'This tour takes about three minutes. Press Enter to continue.', 10, 0
 
@@ -113,7 +113,7 @@ p3:
 p4:
         db 'Files & Directories', 10, 10
         db '    /bin       system commands', 10
-        db '    /Burrows   graphical apps', 10
+        db '    /apps      package registration links', 10
         db '    /games     games and demos', 10
         db '    /home      your personal files', 10
         db '    /docs      documentation', 10, 10
@@ -129,11 +129,9 @@ p5:
         db 'See "man shell" for full details.', 10, 0
 
 p6:
-        db 'The Burrows Desktop', 10, 10
-        db 'Type "burrows" to launch the graphical desktop. Apps live in', 10
-        db '/Burrows and are named with a leading b: bedit, bsheet, bnotes,', 10
-        db 'bpaint, bplayer, bsysmon, bsettings ...', 10, 10
-        db 'Press F1 inside any app for context help, F2 for the launcher.', 10, 0
+        db 'Standalone graphics', 10, 10
+        db 'Launch an individual graphics program from the shell, such as', 10
+        db 'plasma or periodic. No desktop environment is required.', 10, 0
 
 p7:
         db 'Programming on Mellivora', 10, 10

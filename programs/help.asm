@@ -292,7 +292,6 @@ help_table:
         dd cmd_help,    help_help
         dd cmd_shutdown, help_shutdown
         dd cmd_reboot,  help_reboot
-        dd cmd_burrows, help_burrows
         dd 0, 0
 
 ; Command name strings
@@ -323,7 +322,6 @@ cmd_calc:     db 'calc', 0
 cmd_help:     db 'help', 0
 cmd_shutdown: db 'shutdown', 0
 cmd_reboot:   db 'reboot', 0
-cmd_burrows:  db 'burrows', 0
 
 ; Help text with inline color codes (1=title,2=heading,3=text,4=cmd,5=example)
 help_ls:
@@ -536,16 +534,6 @@ help_reboot:
         db '  reboot', 10, 10
         db 2, 'DESCRIPTION', 10, 3
         db '  Restarts the system via keyboard controller reset.', 10, 0
-
-help_burrows:
-        db 1, 'BURROWS', 3, ' - Start desktop environment', 10, 10
-        db 2, 'USAGE', 10, 3
-        db '  burrows', 10, 10
-        db 2, 'DESCRIPTION', 10, 3
-        db '  Launches the Burrows graphical desktop.', 10
-        db '  Alt+Tab cycles windows, click to focus.', 10
-        db '  Taskbar at bottom with app menu and clock.', 10, 0
-
 
 section .bss
 

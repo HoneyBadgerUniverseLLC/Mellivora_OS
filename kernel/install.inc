@@ -683,15 +683,71 @@ inst_write_boot:
         jc .iwb_no_file
         cmp ecx, [live_kernel_size]
         jne .iwb_mismatch
+        ; Validate the entire source and reserved boot window before issuing
+        ; a kernel write. The archive is byte-aligned, not sector-padded.
+        test ecx, ecx
+        jz .iwb_mismatch
+        mov eax, edx
+        sub eax, [live_arc_base]
+        jc .iwb_mismatch
+        add eax, ecx
+        jc .iwb_mismatch
+        cmp eax, [live_arc_size]
+        ja .iwb_mismatch
+        mov eax, edx
+        add eax, ecx
+        jc .iwb_mismatch
+        mov eax, ecx
+        add eax, 511
+        jc .iwb_mismatch
+        shr eax, 9
+        cmp eax, HBFS_SUPERBLOCK_LBA - 33
+        ja .iwb_mismatch
         mov [inst_kernel_src], edx
         mov [inst_kernel_len], ecx
-        mov eax, 33
-        mov ecx, [inst_kernel_len]
-        add ecx, 511
-        shr ecx, 9                      ; kernel sectors
+
+        ; Issue bounded PIO commands (up to the existing stage2 transfer
+        ; size). Each must complete and flush before moving to the next.
+        ; This is a per-command bound, not a limit on kernel size.
         mov esi, edx
+        mov ebx, ecx                    ; exact remaining bytes
+        mov eax, 33
+.iwb_chunk:
+        cmp ebx, 512
+        jb .iwb_tail
+        mov ecx, ebx
+        shr ecx, 9
+        cmp ecx, 32
+        jbe .iwb_write
+        mov ecx, 32
+.iwb_write:
         call ata_write_sectors
         jc .iwb_fail
+        add eax, ecx
+        shl ecx, 9
+        add esi, ecx
+        sub ebx, ecx
+        jmp .iwb_chunk
+.iwb_tail:
+        test ebx, ebx
+        jz .iwb_done
+        ; Never read beyond the last archive byte. Zero-fill the remainder
+        ; of the final sector rather than copying adjacent archive data.
+        mov edi, inst_verify_buf
+        mov ecx, ebx
+        cld
+        rep movsb
+        mov ecx, 512
+        sub ecx, ebx
+        push eax
+        xor eax, eax
+        rep stosb
+        pop eax
+        mov esi, inst_verify_buf
+        mov ecx, 1
+        call ata_write_sectors
+        jc .iwb_fail
+.iwb_done:
         popad
         clc
         ret

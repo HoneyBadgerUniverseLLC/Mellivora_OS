@@ -278,6 +278,7 @@ errno_set:
 ; Dispatches to the correct syscall handler based on EAX.
 ;---------------------------------------
 syscall_handler:
+        IRQ_FLAT_DATA_SEGS
         ; Record which ring called: [esp] = EIP, [esp+4] = CS. A ring-3 caller
         ; must keep its pointers inside the user window; the shell, which is
         ; ring-0 kernel code, passes kernel buffers and must not be rejected.
@@ -742,8 +743,8 @@ sys_getxattr:
 ;        EDX = value_ptr (null-terminated, ≤ 63 chars)
 ;   Out: EAX = 0 on success, -1 on failure
 ;
-; Upgrades the filesystem to HBFS v3 and sets HBFS_FEAT_XATTR if
-; not already set.  Flushes the updated superblock and directory entry.
+; Upgrades formats older than HBFS v3 and enables their xattr flag.
+; Current v3/v4 volumes retain their version. Flushes the directory entry.
 ;-----------------------------------------------------------------------
 sys_setxattr:
         pushad
@@ -768,9 +769,9 @@ sys_setxattr:
         js .ssxa_fail
         mov [.ssxa_entry_idx], eax  ; save for flush
 
-        ; Upgrade filesystem to v3 if not already (enabling xattr storage)
+        ; Upgrade older formats only; v4 already supports xattrs.
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V3
-        je   .ssxa_call
+        jae  .ssxa_call
         mov  dword [hbfs_super_buf + 4], HBFS_VERSION_V3
         or   dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_XATTR
         push eax
@@ -3154,20 +3155,15 @@ O_NONBLOCK  equ 0x800
 ; See kernel/ipc.inc for the surface table and compositor dispatch.
 ;=======================================================================
 
+; Reserved desktop ABI slots: never renumber existing calls.
+sys_gui:
 sys_surface_create:
-        jmp ipc_surface_create
-
 sys_surface_commit:
-        jmp ipc_surface_commit
-
 sys_surface_destroy:
-        jmp ipc_surface_destroy
-
 sys_surface_move:
-        jmp ipc_surface_move
-
 sys_surface_resize:
-        jmp ipc_surface_resize
+        mov eax, -1
+        iretd
 
 sys_exit:
         ; First check if this is a background task exiting
@@ -3229,14 +3225,14 @@ sys_exit:
         ; If no task is ready, sched_force_switch returns to shell_main.
 
 .exit_is_fg:
-        ; Remember which task is leaving so gui_desktop_resume reaps only its
-        ; windows. Capture before sched_exit_task clears the TCB.
+        ; Remember which task is leaving before sched_exit_task clears the TCB.
+        mov dword [.exit_fg_pgid], -1
         call sched_get_current_task
         test eax, eax
-        jz .exit_no_gui_pid
-        mov eax, [eax + TCB_TGID]
-        mov [gui_exit_pid], eax
-.exit_no_gui_pid:
+        jz .exit_no_pgid
+        mov ecx, [eax + TCB_PGID]
+        mov [.exit_fg_pgid], ecx
+.exit_no_pgid:
         popad
         call shell_finish_redirection
         ; Save program return code (EBX) for shell inspection
@@ -3261,11 +3257,16 @@ sys_exit:
         xor eax, eax
         call sched_apply_cr3
         mov dword [tss_struct + 4], KERNEL_STACK
-        ; The console has no foreground job again (see sys_tcsetpgrp)
+        ; Release the console group only if this task owned it. A launcher
+        ; that handed the group to the app it spawned must not clear it (see
+        ; sys_tcsetpgrp).
+        mov eax, [.exit_fg_pgid]
+        cmp dword [tty_fg_pgid], eax
+        jne .exit_keep_fg
         mov dword [tty_fg_pgid], -1
-        cmp byte [gui_desktop_active], 1
-        je gui_desktop_resume
+.exit_keep_fg:
         jmp shell_main
+.exit_fg_pgid: dd -1
 
 sys_putchar:
         push ebx

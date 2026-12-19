@@ -156,6 +156,7 @@ burrows_init:
         mov ecx, THEME_SIZE / 4
         rep movsd
         ; A saved theme in burrows.cfg wins over the built-in default.
+        mov dword [gui_wallpaper], 0
         call burrows_config_load
         ; Clear window table
         mov edi, gui_win_table
@@ -6419,20 +6420,7 @@ gui_handle_input:
         jmp .hi_done
 
 .hi_start_key:
-        ; The keyboard's way into the Start menu, and the only one a headless
-        ; test can drive: the first item is highlighted so the arrows and Enter
-        ; behave the way they do on the real thing.
-        cmp byte [gui_menu_open], 1
-        jne .hi_start_open
-        mov byte [gui_menu_open], 0
-        mov dword [gui_menu_sub], -1
-        mov dword [gui_menu_sel], -1
-        jmp .hi_done
-.hi_start_open:
-        mov byte [gui_menu_open], 1
-        mov dword [gui_menu_sub], -1
-        mov dword [gui_menu_sub_sel], -1
-        mov dword [gui_menu_sel], 0
+        call gui_toggle_start_menu
         jmp .hi_done
 
 .hi_launcher:
@@ -6573,6 +6561,8 @@ gui_handle_input:
         jmp .hi_done
 .hi_esc_close_menu:
         mov byte [gui_menu_open], 0
+        mov esi, burrows_log_menu_close
+        call serial_print
         jmp .hi_done
 .hi_exit:
         mov byte [gui_exit_flag], 1
@@ -8399,7 +8389,7 @@ gui_draw_theme_choice:
         mov ebx, [.tc_y]
         add ebx, 10
         mov esi, [.tc_label]
-        mov edx, 0x00000000
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
         popad
         ret
@@ -8417,7 +8407,7 @@ gui_applet_settings:
         mov eax, 140
         mov ebx, 120
         mov ecx, 360
-        mov edx, 240
+        mov edx, 252
         mov esi, gui_str_settings
         call gui_create_window
         cmp eax, -1
@@ -8438,13 +8428,13 @@ gui_applet_settings:
         lea eax, [ecx + 60]
         lea ebx, [edx + 12]
         mov esi, gui_str_set_title
-        mov edx, 0x00000000
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
 
         ; Theme choices: classic 3-D buttons with a desktop-colour swatch.
         ; The button for the active theme is drawn pressed.
         mov esi, 0
-        cmp dword [gui_theme + THEME_DESKTOP_BG], 0x00008080
+        cmp dword [gui_theme + THEME_DESKTOP_BG], 0x00E4E8ED
         jne .set_sel_blue
         mov esi, 1
 .set_sel_blue:
@@ -8452,7 +8442,7 @@ gui_applet_settings:
         add eax, 20
         mov ebx, [ebp + WIN_Y]
         add ebx, 50
-        mov ecx, 0x00008080
+        mov ecx, 0x00E4E8ED
         mov edx, gui_str_theme_blue
         call gui_draw_theme_choice
 
@@ -8495,19 +8485,32 @@ gui_applet_settings:
         mov edx, gui_str_theme_amber
         call gui_draw_theme_choice
 
+        mov esi, 0
+        cmp dword [gui_theme + THEME_DESKTOP_BG], 0x00008080
+        jne .set_sel_heritage
+        mov esi, 1
+.set_sel_heritage:
+        mov eax, [ebp + WIN_X]
+        add eax, 130
+        mov ebx, [ebp + WIN_Y]
+        add ebx, 96
+        mov ecx, 0x00008080
+        mov edx, gui_str_theme_heritage
+        call gui_draw_theme_choice
+
         ; Wallpaper row: gradient or flat fill, toggled by click or '5'.
         mov eax, [ebp + WIN_X]
         add eax, 20
         mov ebx, [ebp + WIN_Y]
-        add ebx, 132
+        add ebx, 146
         mov esi, gui_str_set_wall
-        mov edx, 0x00000000
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
 
         mov eax, [ebp + WIN_X]
         add eax, 130
         mov ebx, [ebp + WIN_Y]
-        add ebx, 126
+        add ebx, 140
         mov ecx, 110
         mov edx, 26
         mov esi, [gui_theme + THEME_BUTTON_BG]
@@ -8516,20 +8519,20 @@ gui_applet_settings:
         mov eax, [ebp + WIN_X]
         add eax, 144
         mov ebx, [ebp + WIN_Y]
-        add ebx, 131
+        add ebx, 145
         mov esi, gui_str_wall_gradient
         cmp dword [gui_wallpaper], 0
         je .set_wall_label
         mov esi, gui_str_wall_solid
 .set_wall_label:
-        mov edx, 0x00000000
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
 
         ; Current theme preview, in a sunken well.
         mov eax, [ebp + WIN_X]
         add eax, 20
         mov ebx, [ebp + WIN_Y]
-        add ebx, 160
+        add ebx, 174
         mov ecx, 320
         mov edx, 30
         mov esi, [gui_theme + THEME_DESKTOP_BG]
@@ -8537,7 +8540,7 @@ gui_applet_settings:
         mov eax, [ebp + WIN_X]
         add eax, 20
         mov ebx, [ebp + WIN_Y]
-        add ebx, 160
+        add ebx, 174
         mov ecx, 320
         mov edx, 30
         call gui_bb_sink_rect
@@ -8545,18 +8548,18 @@ gui_applet_settings:
         mov eax, [ebp + WIN_X]
         add eax, 100
         mov ebx, [ebp + WIN_Y]
-        add ebx, 194
+        add ebx, 206
         mov esi, gui_str_set_cur
-        mov edx, 0x00000000
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
 
         ; Instructions
         mov eax, [ebp + WIN_X]
         add eax, 40
         mov ebx, [ebp + WIN_Y]
-        add ebx, 214
+        add ebx, 226
         mov esi, gui_str_set_instr
-        mov edx, 0x00404040
+        mov edx, [gui_theme + THEME_MENU_TEXT]
         call gui_bb_draw_string
 
         call gui_draw_taskbar
@@ -8577,6 +8580,8 @@ gui_applet_settings:
         je .set_amber
         cmp al, '5'
         je .set_wall_toggle
+        cmp al, '6'
+        je .set_heritage
         cmp al, 0
         jne .set_loop
 
@@ -8621,10 +8626,10 @@ gui_applet_settings:
         mov edi, [mouse_y]
         sub edi, ecx
 
-        ; Wallpaper button: x+130..x+240, y+126..y+152
-        cmp edi, 126
+        ; Wallpaper button: x+130..x+240, y+140..y+166
+        cmp edi, 140
         jl .set_row01
-        cmp edi, 152
+        cmp edi, 166
         jg .set_row01
         cmp edx, 130
         jl .set_row01
@@ -8660,6 +8665,10 @@ gui_applet_settings:
         jl .set_loop
         cmp edx, 120
         jle .set_amber_click
+        cmp edx, 130
+        jl .set_loop
+        cmp edx, 230
+        jle .set_heritage_click
         jmp .set_loop
 
 .set_blue_click:
@@ -8709,6 +8718,18 @@ gui_applet_settings:
         jnz .set_arel
 .set_amber:
         mov esi, gui_theme_amber
+        mov edi, gui_theme
+        mov ecx, THEME_SIZE / 4
+        rep movsd
+        call burrows_config_save
+        jmp .set_loop
+
+.set_heritage_click:
+.set_hrel:
+        test byte [mouse_buttons], 1
+        jnz .set_hrel
+.set_heritage:
+        mov esi, gui_theme_heritage
         mov edi, gui_theme
         mov ecx, THEME_SIZE / 4
         rep movsd
@@ -9117,6 +9138,20 @@ BURROWS_CFG_SIZE equ 4 + THEME_SIZE + 4
 ;---------------------------------------
 burrows_config_load:
         pushad
+        call hbfs_load_root_dir
+        jc .bcl_done
+        mov esi, burrows_cfg_name
+        call hbfs_find_file
+        jc .bcl_done
+        cmp dword [edi + HBFS_DE_SIZE], 4 + THEME_SIZE
+        je .bcl_size_ok
+        cmp dword [edi + HBFS_DE_SIZE], BURROWS_CFG_SIZE
+        jne .bcl_done
+.bcl_size_ok:
+        cmp dword [edi + 264], 1
+        ja .bcl_done
+        test word [edi + 254], HBFS4_DE_COMPRESSED
+        jnz .bcl_done
         mov esi, burrows_cfg_name
         mov edi, burrows_cfg_buf
         call hbfs_read_file
@@ -9227,6 +9262,8 @@ gui_apply_maximize:
         cmp eax, -1
         je .wam_done
         call gui_win_maximize
+        mov esi, burrows_log_win_max
+        call serial_print
 .wam_done:
         popad
         ret
@@ -9237,6 +9274,8 @@ gui_apply_restore:
         cmp eax, -1
         je .war_done
         call gui_win_restore
+        mov esi, burrows_log_win_restore
+        call serial_print
 .war_done:
         popad
         ret
@@ -9247,7 +9286,37 @@ gui_apply_close:
         cmp eax, -1
         je .wac_done
         mov [gui_close_req], eax
+        mov esi, burrows_log_win_close
+        call serial_print
 .wac_done:
+        popad
+        ret
+
+;---------------------------------------
+; gui_toggle_start_menu - open or close the Start menu from a key shortcut
+;
+; The first item is highlighted so the arrows and Enter behave the way they
+; do on the real thing.
+;---------------------------------------
+gui_toggle_start_menu:
+        pushad
+        cmp byte [gui_menu_open], 1
+        je .gsmt_close
+        mov byte [gui_menu_open], 1
+        mov dword [gui_menu_sub], -1
+        mov dword [gui_menu_sub_sel], -1
+        mov dword [gui_menu_sel], 0
+        mov esi, burrows_log_menu_open
+        call serial_print
+        popad
+        ret
+.gsmt_close:
+        mov byte [gui_menu_open], 0
+        mov dword [gui_menu_sub], -1
+        mov dword [gui_menu_sub_sel], -1
+        mov dword [gui_menu_sel], -1
+        mov esi, burrows_log_menu_close
+        call serial_print
         popad
         ret
 
@@ -9273,6 +9342,8 @@ gui_poll_global_key:
         cmp al, 0x90
         je .pgk_tile_right
         cmp al, 0x95
+        je .pgk_start
+        cmp al, 0x98
         je .pgk_maximize
         cmp al, 0x96
         je .pgk_restore
@@ -9307,6 +9378,11 @@ gui_poll_global_key:
 .pgk_alt_tab:
         call kb_pollchar
         call gui_cycle_window
+        mov eax, 1
+        ret
+.pgk_start:
+        call kb_pollchar
+        call gui_toggle_start_menu
         mov eax, 1
         ret
 .pgk_tile_left:
@@ -9705,7 +9781,9 @@ sys_gui:
         je .sg_p_tile_left
         cmp bl, 0x90           ; Alt+Right — tile right
         je .sg_p_tile_right
-        cmp bl, 0x95           ; Alt+Up — maximize
+        cmp bl, 0x95           ; Ctrl+Esc — Start menu
+        je .sg_p_start
+        cmp bl, 0x98           ; Alt+Up — maximize
         je .sg_p_maximize
         cmp bl, 0x96           ; Alt+Down — restore
         je .sg_p_restore
@@ -9731,6 +9809,10 @@ sys_gui:
 .sg_p_tile_right:
         mov ebx, 1
         call gui_apply_tile
+        xor eax, eax
+        iretd
+.sg_p_start:
+        call gui_toggle_start_menu
         xor eax, eax
         iretd
 .sg_p_maximize:
@@ -10673,24 +10755,13 @@ gui_cursor_shadow:
 ; DATA: THEME PRESETS
 ;=======================================================================
 
-; Windows 2000 classic: teal desktop, grey 3-D chrome, navy title/menu.
-; Classic: the Windows 2000 arrangement in a flat, light-neutral key. The
-; surfaces are one family of greys a few steps apart, the only saturated
-; colour is the accent, and every edge is a hairline instead of a bevel. The
-; name in burrows.cfg stays "blue" so a saved theme keeps loading.
+%include "programs/lib/burrows_palettes.inc"
+
 gui_theme_blue:
-        dd 0x00E4E8ED           ; desktop bg - light neutral (gradient base)
-        dd 0x00F3F5F8           ; taskbar bg - raised surface
-        dd 0x00FFFFFF           ; title active - sheet white
-        dd 0x00F1F3F6           ; title inactive - recessed surface
-        dd 0x001D2430           ; title text - ink
-        dd 0x00FBFBFC           ; window bg - sheet
-        dd 0x00C3CAD3           ; window border - hairline
-        dd 0x00FFFFFF           ; menu bg - sheet white
-        dd 0x001D2430           ; menu text - ink
-        dd 0x00E7EEF7           ; menu highlight - accent wash
-        dd 0x00FFFFFF           ; button bg - sheet white
-        dd 0x00336699           ; accent - steel blue
+        BURROWS_CLASSIC_PALETTE
+
+gui_theme_heritage:
+        BURROWS_HERITAGE_PALETTE
 
 gui_theme_dark:
         dd 0x00202020
@@ -10770,7 +10841,8 @@ gui_str_clk_min:    db "M:", 0
 gui_str_clk_sec:    db "S:", 0
 
 gui_str_set_title:  db "Select Color Theme", 0
-gui_str_theme_blue: db "Win2000", 0
+gui_str_theme_blue: db "Classic", 0
+gui_str_theme_heritage: db "Heritage", 0
 gui_str_theme_dark: db "Dark", 0
 gui_str_theme_light: db "Light", 0
 gui_str_theme_amber: db "Amber", 0
@@ -10778,7 +10850,7 @@ gui_str_set_cur:    db "Current Theme", 0
 gui_str_set_wall:   db "Wallpaper", 0
 gui_str_wall_gradient: db "Gradient", 0
 gui_str_wall_solid: db "Solid", 0
-gui_str_set_instr:  db "Click or press 1/2/3/4, 5 = wallpaper", 0
+gui_str_set_instr:  db "1-4 themes  5 wallpaper  6 heritage", 0
 
 ; Control Panel applet strings
 gui_str_cpanel:      db "Control Panel", 0
@@ -10825,6 +10897,11 @@ burrows_log_launch: db "[burrows] launch ", 0
 burrows_log_ws:     db "[burrows] workspace ", 0
 burrows_log_fault:  db "[burrows] fault contained", 13, 10, 0
 burrows_log_crlf:   db 13, 10, 0
+burrows_log_menu_open:   db "[burrows] start menu open", 13, 10, 0
+burrows_log_menu_close:  db "[burrows] start menu close", 13, 10, 0
+burrows_log_win_max:     db "[burrows] window maximize", 13, 10, 0
+burrows_log_win_restore: db "[burrows] window restore", 13, 10, 0
+burrows_log_win_close:   db "[burrows] window close", 13, 10, 0
 
 ; Control Panel serial markers (M6 row 2 workflow tests key off these).
 burrows_log_cpanel:   db "[cpanel] control panel open", 13, 10, 0

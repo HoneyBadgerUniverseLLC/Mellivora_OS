@@ -1,0 +1,283 @@
+diff --git a/kernel/crypt.inc b/kernel/crypt.inc
+index 2b541f5..12d033a 100644
+--- a/kernel/crypt.inc
++++ b/kernel/crypt.inc
+@@ -32,7 +32,7 @@ HBFS_CRYPT_NAME_LEN   equ 16
+ align 4
+ hbfs_crypt_on:     dd 0              ; 1 once the keys are expanded
+ hbfs_format_crypt: dd 0              ; set by `crypt format` for the format call
+-hbfs_crypt_first_lba: dd 0           ; first transformed LBA (journal end)
++hbfs_crypt_first_lba: dd HBFS_DATA_START + HBFS_JOURNAL_SECTS ; fixed geometry, including format from v4
+ hbfs_locked:       dd 0              ; 1 = volume found but its key is missing
+ hbfs_crypt_check_tmp: times 8 db 0
+ hbfs_crypt_name_tmp:  times HBFS_CRYPT_NAME_LEN db 0
+@@ -69,11 +69,44 @@ hbfs_crypt_load:
+         add eax, HBFS_JOURNAL_SECTS
+         mov [hbfs_crypt_first_lba], eax
+ 
+-        cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], HBFS_CRYPT_NONE
+-        je .hcl_plain
++        ; The v3 feature bit, not bytes inside an ordinary volume label,
++        ; declares encryption. A declared cipher with a missing/unknown
++        ; algorithm must never fall back to a plaintext mount.
++        test dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_CRYPT
++        jnz .hcl_declared
++        cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], HBFS_CRYPT_AES_XTS
++        je .hcl_unknown
++        jmp .hcl_plain
++.hcl_declared:
+         cmp dword [hbfs_super_buf + HBFS_SB_CRYPT], HBFS_CRYPT_AES_XTS
+         jne .hcl_unknown
+ 
++        ; The key name is bounded and zero-padded on disk. Refuse a
++        ; malformed field (including an old snapshot pointer written
++        ; over its padding), rather than reading past it or guessing.
++        cld
++        lea esi, [hbfs_super_buf + HBFS_SB_CRYPT_NAME]
++        cmp byte [esi], 0
++        je .hcl_unknown
++        mov ecx, HBFS_CRYPT_NAME_LEN
++.hcl_name_scan:
++        lodsb
++        dec ecx
++        test al, al
++        jz .hcl_name_pad
++        test ecx, ecx
++        jnz .hcl_name_scan
++        jmp .hcl_unknown
++.hcl_name_pad:
++        test ecx, ecx
++        jz .hcl_name_ok
++        lodsb
++        test al, al
++        jnz .hcl_unknown
++        dec ecx
++        jmp .hcl_name_pad
++.hcl_name_ok:
++
+         ; Copy the name out: the superblock buffer is reused by other paths.
+         lea esi, [hbfs_super_buf + HBFS_SB_CRYPT_NAME]
+         lea edi, [hbfs_crypt_name_tmp]
+@@ -781,6 +814,8 @@ crypt_command:
+         ; The mount is the only thing that decides: it re-reads the superblock
+         ; and checks the key against the check value.
+         call hbfs_init
++        cmp dword [hbfs_mounted], 1
++        jne .cc_unlock_failed
+         cmp dword [hbfs_crypt_on], 0
+         je .cc_unlock_failed
+         mov esi, msg_crypt_unlocked
+diff --git a/kernel/hbfs.inc b/kernel/hbfs.inc
+index 999e6df..6fba2f7 100644
+--- a/kernel/hbfs.inc
++++ b/kernel/hbfs.inc
+@@ -818,6 +818,15 @@ hbfs_set_label:
+         pushad
+         call hbfs_require_writable
+         jc   .hsl_bad
++        ; The legacy encrypted v3 layout reserves bytes 96..123 for
++        ; the cipher, check value and key name. Its label ends at 95.
++        mov edx, HBFS_SB_LABEL_LEN
++        call hbfs_snap_crypt_conflict
++        jnc .hsl_label_width
++        mov edx, HBFS_SB_CRYPT - HBFS_SB_LABEL
++.hsl_label_width:
++        mov [.hsl_capacity], edx
++        dec edx
+         ; Validate and measure first: a refusal must not have written anything.
+         mov  ebx, 0
+ .hsl_scan:
+@@ -829,18 +838,19 @@ hbfs_set_label:
+         cmp  al, 0x7E
+         ja   .hsl_bad
+         inc  ebx
+-        cmp  ebx, HBFS_SB_LABEL_LEN - 1
++        cmp  ebx, edx
+         jbe  .hsl_scan
+         jmp  .hsl_bad                    ; no room for a NUL: too long
+ .hsl_scanned:
+         mov  [.hsl_len], ebx
+ 
+         call hbfs_journal_begin
++        jc .hsl_begin_fail
+         ; Copy into the in-memory superblock, zero-filling the rest of the
+         ; field so a shorter name does not leave the tail of a longer one.
+         push esi
+         lea  edi, [hbfs_super_buf + HBFS_SB_LABEL]
+-        mov  ecx, HBFS_SB_LABEL_LEN
++        mov  ecx, [.hsl_capacity]
+         xor  eax, eax
+         rep  stosb
+         pop  esi
+@@ -859,6 +869,8 @@ hbfs_set_label:
+         popad
+         clc
+         ret
++.hsl_begin_fail:
++        call hbfs_journal_abort
+ .hsl_fail:
+         ; hbfs_meta_write already attempted rollback.
+ .hsl_bad:
+@@ -866,6 +878,7 @@ hbfs_set_label:
+         stc
+         ret
+ .hsl_len: dd 0
++.hsl_capacity: dd 0
+ 
+ ;-----------------------------------------------------------------------
+ ; hbfs_map_block - translate a file's logical block to a physical block
+diff --git a/kernel/snapshot.inc b/kernel/snapshot.inc
+index 9897633..416a578 100644
+--- a/kernel/snapshot.inc
++++ b/kernel/snapshot.inc
+@@ -69,6 +69,24 @@ hbfs_snap_map:     times HBFS_SNAP_CAPACITY * HBFS_SNAP_ENTRY db 0
+ ; caller turns this into a refused mount rather than an empty snapshot that
+ ; silently preserves nothing.
+ ;-----------------------------------------------------------------------
++; The historical encrypted-v3 superblock uses bytes 108..123 for
++; the key name. Offset 112 is NOT a snapshot pointer in that layout.
++; The snapshot sector read path also cannot decrypt a partial XTS unit.
++; Until a separate encrypted snapshot format is implemented, fail closed
++; on attempts to create/drop one; never overwrite an encryption field.
++hbfs_snap_crypt_conflict:
++        cmp dword [hbfs_super_buf], HBFS_MAGIC
++        jne .hscc_plain
++        test dword [hbfs_super_buf + HBFS_SB_FEATURES], HBFS_FEAT_CRYPT
++        jz .hscc_plain
++        stc
++        ret
++.hscc_plain:
++        clc
++        ret
++
++msg_snap_crypt_conflict: db "snapshot: encrypted v3 volumes are not supported", 10, 0
++
+ hbfs_snap_load:
+         pushad
+         mov dword [hbfs_snap_active], 0
+@@ -76,6 +94,9 @@ hbfs_snap_load:
+         mov dword [hbfs_snap_lba],    0
+         mov dword [hbfs_snap_count],  0
+ 
++        ; Crypt mount has already verified the bounded, padded key name.
++        call hbfs_snap_crypt_conflict
++        jc .hsl_none
+         mov eax, [hbfs_super_buf + HBFS_SB_SNAP]
+         test eax, eax
+         jz .hsl_none
+@@ -356,6 +377,8 @@ hbfs_snap_preserve:
+ ;-----------------------------------------------------------------------
+ hbfs_snap_create:
+         pushad
++        call hbfs_snap_crypt_conflict
++        jc .hsc_crypt
+         call hbfs_require_writable
+         jc .hsc_bad
+         cmp dword [hbfs_snap_active], 0
+@@ -450,7 +473,11 @@ hbfs_snap_create:
+         popad
+         stc
+         ret
++.hsc_crypt:
++        mov esi, msg_snap_crypt_conflict
++        call vga_print
+ .hsc_bad:
++        popad
+         stc
+         ret
+ .hsc_block: dd 0
+@@ -466,6 +493,8 @@ hbfs_snap_create:
+ ;-----------------------------------------------------------------------
+ hbfs_snap_drop:
+         pushad
++        call hbfs_snap_crypt_conflict
++        jc .hsd_crypt
+         call hbfs_require_writable
+         jc .hsd_bad
+         cmp dword [hbfs_snap_active], 0
+@@ -545,7 +574,11 @@ hbfs_snap_drop:
+         popad
+         stc
+         ret
++.hsd_crypt:
++        mov esi, msg_snap_crypt_conflict
++        call vga_print
+ .hsd_bad:
++        popad
+         stc
+         ret
+ .hsd_block: dd 0
+@@ -977,6 +1010,8 @@ cmd_snapshot:
+ .cs_create_failed:
+         ; hbfs_snap_create says "one is already taken" itself; only an
+         ; unexplained failure gets the generic line.
++        call hbfs_snap_crypt_conflict
++        jc .cs_out
+         cmp dword [hbfs_super_buf + HBFS_SB_SNAP], 0
+         jne .cs_out
+         mov esi, msg_snap_create_failed
+diff --git a/tests/test_crypt.sh b/tests/test_crypt.sh
+index c8d14b1..81703b2 100755
+--- a/tests/test_crypt.sh
++++ b/tests/test_crypt.sh
+@@ -111,7 +111,12 @@ step "a volume is formatted with AES-256-XTS" \
+     --expect "key: stored" \
+     --expect "crypt: volume formatted with AES-256-XTS" \
+     --expect "encrypted (AES-256-XTS), key 'volkey'" \
++    --expect "Saved." \
++    --expect "$MARK" \
+     --reject "the format failed" \
++    --reject "Write error!" \
++    --reject "File not found" \
++    --reject "refusing a partial access to encrypted space" \
+     --wait 20
+ 
+ # 2. The marker is on the disk only as ciphertext. `grep` reads the raw image,
+@@ -153,4 +158,47 @@ step "the right key unlocks the volume" \
+     --expect "$MARK" \
+     --wait 20
+ 
++# The legacy encrypted-v3 key name occupies the same bytes as the
++# unencrypted snapshot pointer. Neither a rejected snapshot request nor
++# an overlong label may alter the cipher, check value or key name.
++crypt_stamp() {
++    python3 - "$img" <<'PYCRYPT'
++import sys
++with open(sys.argv[1], "rb") as f:
++    f.seek(8481 * 512 + 96)
++    data = f.read(28)
++    assert len(data) == 28
++    print(data.hex())
++PYCRYPT
++}
++stamp_before="$(crypt_stamp)" || fail "encrypted layout" "cannot read stamp"
++step "encrypted snapshot creation is refused" \
++    "key add volkey $KEY" --then "crypt unlock volkey" \
++    --then "snapshot create" \
++    --expect "crypt: volume unlocked" \
++    --expect "snapshot: encrypted v3 volumes are not supported" \
++    --reject "snapshot: taken"
++step "encrypted snapshot drop cannot change the key" \
++    "key add volkey $KEY" --then "crypt unlock volkey" \
++    --then "snapshot drop" \
++    --expect "snapshot: encrypted v3 volumes are not supported" \
++    --reject "snapshot: dropped"
++step "overlong encrypted label is refused" \
++    "key add volkey $KEY" --then "crypt unlock volkey" \
++    --then "label 1234567890123456" \
++    --expect "label: 1-31 printable characters" \
++    --reject "Label set:"
++step "encrypted label within its field is stored" \
++    "key add volkey $KEY" --then "crypt unlock volkey" \
++    --then "label SAFE-V3" --expect "Label set: SAFE-V3"
++step "key and marker still work after label and snapshot attempts" \
++    "key add volkey $KEY" --then "crypt unlock volkey" \
++    --then "label" --then "cat $PROBE" \
++    --expect "crypt: volume unlocked" --expect "Label: SAFE-V3" \
++    --expect "$MARK" --wait 20
++stamp_after="$(crypt_stamp)" || fail "encrypted layout" "cannot read stamp"
++[ "$stamp_before" = "$stamp_after" ] || \
++    fail "encrypted stamp is byte-identical" "cipher metadata changed"
++pass "encrypted stamp is byte-identical"
++
+ echo "  PASS  volume encryption"

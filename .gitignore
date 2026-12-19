@@ -36,6 +36,7 @@ __pycache__/
 *.swp
 .vscode/
 .populate_cache
+*.populate_cache
 benchmark/results-*.txt
 benchmark/results-*.json
 benchmark/summary-*.txt

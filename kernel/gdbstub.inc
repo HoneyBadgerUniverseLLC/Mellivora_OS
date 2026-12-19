@@ -90,6 +90,7 @@ gdbstub_init:
 ; INT 3 handler — software breakpoint
 ;=======================================================================
 gdb_bp_handler:
+        IRQ_FLAT_DATA_SEGS
         pushad                  ; save EAX..EDI
         ; Stack layout after pushad (all ring-0):
         ;  [esp+0..28] = pushad  (EDI=+0, ESI=+4, EBP=+8, ESP=+12,
@@ -167,6 +168,7 @@ gdb_bp_handler:
 ; INT 1 handler — single-step / debug exception
 ;=======================================================================
 gdb_db_handler:
+        IRQ_FLAT_DATA_SEGS
         ; Single-step / debug exception — same handling as breakpoint
         jmp gdb_bp_handler
 

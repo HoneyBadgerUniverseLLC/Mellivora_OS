@@ -143,7 +143,10 @@ fi
 # still there for a one-off, but a profile is the thing to reach for.
 run_case() {
     local name="$1" cmd="$2" expect="$3" then="${4:-}" reject="${5:-CPU EXCEPTION}"
-    case_selected "$name" || return 0
+    if ! case_selected "$name"; then
+        CASE_ARGS=()
+        return 0
+    fi
     local mem="${6:-}" smp="${7:-}" cpu="${8:-}" wait_s="${9:-}" profile="${10:-}"
     local monitor="${11:-}" exit_wait="${12:-}" keys="${13:-}" wait_for="${14:-}"
     local after="${15:-}"
@@ -456,12 +459,23 @@ run_case "C program imports from a shared library" \
 # C library's mv_thread_create/mv_thread_join turn it into a function call. Four
 # threads run at once and share the heap, the globals and the pid while each has
 # its own stack; a thread that exits itself still reports its status; and 64
-# threads are created and joined one at a time, which is more than there are task
-# slots (128) or mapping records (32) unless each exit gives its own back.
+# threads are created and joined one at a time, which is more than there are
+# mapping records (32) unless each exit gives its own back. A separate
+# 160-round fixture crosses the 128 task-slot boundary.
 run_case "threads: one process, many stacks" \
     $'threadtest' \
     "THREAD_OK" \
     "" "CPU EXCEPTION|THREAD_FAIL|PAGE FAULT"
+# 160 sequential creations exceed the 128 task slots without restarting.
+run_case "thread slots: blocked join reaps exit" \
+    "thread_reap_test" "THREAD_REAP_JOIN_OK" \
+    "" "CPU EXCEPTION|THREAD_REAP_FAIL|PAGE FAULT" "" "" "" 90
+run_case "thread slots: detached clone recycles" \
+    "thread_reap_test d" "THREAD_REAP_DETACH_OK" \
+    "" "CPU EXCEPTION|THREAD_REAP_FAIL|PAGE FAULT" "" "" "" 90
+run_case "waitpid: invalid self and stale PIDs return errors" \
+    "waitpid_invalid_test" "WAITPID_INVALID_OK" \
+    "" "CPU EXCEPTION|WAITPID_INVALID_FAIL|PAGE FAULT" "" "" "" 30
 # The ELF side of the tree: the same runtime and the same link address as every
 # flat program, but left as an ELF32 executable. The loader reads the program
 # headers and copies each PT_LOAD segment to the address in its own header, so
@@ -477,9 +491,22 @@ run_case "ELF32 program: header, segments, entry" \
 # carries; a read that resolves paths is the point - the first version of this
 # reached SYS_FREAD through a door that lost the current directory and returned
 # zeros, which a count of 0 for each file would have shown as a pass.
+# Derive the exact expected counts from the immutable host-side source
+# used by populate.py; never infer them from the guest's reported counts.
+wc_expected="$(cd "$ROOT" && python3 - <<'PYWC'
+from populate import TEXT_FILES
+rows = []
+for name in ("readme.txt", "notes.txt"):
+    data = TEXT_FILES[name].encode("ascii")
+    rows.append((data.count(b"\n"), len(data.split()), len(data)))
+total = tuple(sum(row[i] for row in rows) for i in range(3))
+print("|".join(f"{a:>7} {b:>7} {c:>7}".lstrip() + suffix
+               for (a, b, c), suffix in zip(rows + [total], ("", "", " total"))))
+PYWC
+)" || fail "cannot calculate expected document counts"
 run_case "ELF32 program: files counted" \
     $'elfwc /docs/readme.txt /docs/notes.txt' \
-    "67     400    2676|88     540    3737|155     940    6413 total" \
+    "$wc_expected" \
     "" "CPU EXCEPTION|elfwc:"
 # And the same file printed, numbered: getopt, argv, and a read loop over
 # something bigger than the buffer it reads in.
@@ -560,7 +587,7 @@ run_case "directory rights are enforced" "dirperm_test"        "DIRPERM_OK"     
 # The trailing space matters: the tool anchors its expectation after the echoed
 # command, and the prompt repeats the directory name.
 run_case "folder name enters it"      "docs "                 "Lair:/docs>"        "" "Unknown command|CPU EXCEPTION|fault"
-run_case "folder name enters it (module)" "Burrows "          "Lair:/Burrows>"     "" "Unknown command|CPU EXCEPTION|fault"
+run_case "folder name enters it (module)" "apps "             "Lair:/apps>"     "" "Unknown command|CPU EXCEPTION|fault"
 run_case "unknown name still errors"  "nosuchthing"           "Type 'help'"        "" "CPU EXCEPTION"
 # M2 starts with the machine describing itself: the RSDP is found, the
 # RSDT/XSDT walked, and the MADT read for the CPU and APIC inventory.
@@ -629,10 +656,8 @@ run_case "the chronicle refuses an unknown flag" \
 # The desktop reaches the same power paths: Ctrl+Esc, six items down to "Shut
 # Down...", Enter. The dialog is a window like any other, so opening it is
 # visible and cancelling it leaves the machine running.
-run_case "desktop opens the shutdown dialog" "burrows" "[burrows] shutdown dialog" "" "CPU EXCEPTION|PAGE FAULT" "" "" "" "" "" "" "" "ctrl-esc,down,down,down,down,down,down,ret" "[burrows] desktop up"
 # ...and Enter on its default button powers the machine off, which is asserted
 # by QEMU itself going away.
-run_case "desktop shuts the machine down" "burrows" "[burrows] shutdown dialog" "" "CPU EXCEPTION|PAGE FAULT" "" "" "" "" "" "" 25 "ctrl-esc,down,down,down,down,down,down,ret,ret" "[burrows] desktop up"
 # ...and the count is the firmware's: the same image on a 2-CPU machine must
 # report 2. The assertion is on the command's output rather than the boot line:
 # an expectation is matched after the echoed command, and the boot line is
@@ -887,7 +912,7 @@ run_case "a profile holding the shell's directory is not deleted" \
 # orphan block nor a lost one.
 run_case "the volume is clean before the profile gate" \
     $'repair\nrepair' \
-    "REPAIR_CLEAN" "" "CPU EXCEPTION|REPAIR_ISSUES|REPAIR_TROUBLE"
+    "REPAIR_CLEAN" "" "CPU EXCEPTION|REPAIR_ISSUES|REPAIR_TROUBLE" "" "" "" 60
 run_case "a profile is used, logged off and deleted" \
     $'account del m4b3\naccount add m4b3 m4pw\nlogon m4b3 m4pw\ntouch /Users/m4b3/Documents/note.txt\nlogoff\nprofile delete m4b3\ndir /Users/m4b3\nrepair' \
     "profile: deleted m4b3|No such dir|REPAIR_CLEAN" "" "CPU EXCEPTION|was not deleted|was not removed|is in use" "" "" "" 90
@@ -899,24 +924,10 @@ run_case "deleting a profile that is not there is refused" \
 # runs the handler with the file path - the desktop workflow the scorecard's
 # "Use the desktop" row is blocked on. `head` is a real /bin program, so its
 # first line proves the handler was launched with the document it was given.
-run_case "desktop file operations and associations work end to end" \
+run_case "shell file operations and associations work end to end" \
     $'account del m6assoc\naccount add m6assoc m6pw\nlogon m6assoc m6pw\nassoc .txt head\nassoc .txt\nopen /docs/notes.txt' \
     "opens with head|Mellivora OS Developer Notes" \
     "" "CPU EXCEPTION|sign in before|could not be started|File not found|no handler" "" "" "" 90
-# M6: the graphical logon screen authenticates through the GUI path, not the
-# shell `logon` command. The account is made over the shell, then logonui is
-# driven by PS/2 keystrokes and the authenticated marker is asserted.
-run_case "the logon screen authenticates a user" \
-    $'account del m6ui\naccount add m6ui m6pw\nlogonui' \
-    "[logon-ui] authenticated" \
-    "" "CPU EXCEPTION|PAGE FAULT" "" "" "" 60 "" "" "" "m,6,u,i,ret,m,6,p,w,ret" "[logon-ui] ready"
-# M6: two accounts each get their own desktop. The desktop names its signed-in
-# user on COM1; ESC leaves the first desktop, then the second user logs on and
-# their desktop names them too.
-run_case "two users have separate desktops" \
-    $'account del m6a\naccount add m6a m6pw\naccount del m6b\naccount add m6b m6pw\nlogon m6a m6pw\nburrows' \
-    "[burrows] user: m6a|[burrows] user: m6b" \
-    "" "CPU EXCEPTION|PAGE FAULT" "" "" "" 90 "" "" "" "esc" "[burrows] desktop up" $'logon m6b m6pw\nburrows'
 # M6 row 5: `pkg install` accepts a local path and keeps the source file's
 # type, so a program installed into a PATH directory runs by name. A per-user
 # association is then registered, queried, opened and deleted, the package is
@@ -932,32 +943,10 @@ run_case "a package installs registers opens and uninstalls cleanly" \
     $'account del m6pkg\naccount add m6pkg m6pw\nlogon m6pkg m6pw\ncd /games\npkg remove hello\npkg install /bin/hello\nhello\nassoc .txt head\nassoc .txt\nopen /docs/notes.txt\nassoc .txt delete\npkg remove hello\ncd /\nlogoff\nprofile delete m6pkg\nrepair' \
     "Installed: hello|Hello, World! Welcome to Mellivora OS!|[assoc] per-user association saved|[assoc] association queried|[assoc] opened handler|[assoc] per-user association removed|Removed: hello|profile: deleted m6pkg|REPAIR_CLEAN" \
     "" "CPU EXCEPTION|PAGE FAULT|sign in before|could not be started|no handler|head: cannot open file|REPAIR_ISSUES" "" "" "" 90
-# M6 row 2: the Control Panel's Users & Groups applet is driven from the
-# keyboard. A demo account is deleted, re-added (Argon2 hashing included) and
-# the group list is reported - each action on COM1 so the test can assert it.
-run_case "users and groups are managed from the control panel" \
-    $'account del cptest\naccount add cptest cptest\nlogon cptest cptest\nburrows' \
-    "[cpanel] control panel open|[cpanel] users and groups applet open|[cpanel] user deleted: cptest|[cpanel] user added: cptest|[cpanel] groups: Administrators, Users|profile: deleted cptest|REPAIR_CLEAN" \
-    "" "CPU EXCEPTION|PAGE FAULT|REPAIR_ISSUES" "" "" "" 90 "" "" "" "ctrl-esc,down,down,right,ret,2,d,a,g,esc,esc,esc" "[burrows] desktop up" $'logoff\nprofile delete cptest\naccount del cptest\nrepair'
-# M6 row 2: a file property sheet edits permissions. The sheet is opened for a
-# file from the shell, its mode is changed with a key, and the change is
-# reported on COM1 before the file is removed.
-run_case "permissions are edited from a property sheet" \
-    $'touch m6props.txt\nprops m6props.txt' \
-    "[props] property sheet open|[props] mode set: m6props.txt 755" \
-    "" "CPU EXCEPTION|PAGE FAULT|permission change failed" "" "" "" 30 "" "" "" "x,esc" "[props] property sheet open" $'del m6props.txt'
-# M6 exit criterion, part 1: an application installed from a package is in
-# the start menu. `pkg install` registers the program by writing a link into
-# /Burrows, and the launcher reads those links at startup - so the entry that
-# appears with an icon row beside it is the one the install just made.
-run_case "an installed package appears in the start menu" \
-    $'cd /games\npkg remove hello\npkg install /bin/hello\nburrows' \
-    "Installed: hello|Registered: hello|[launcher] app: hello" \
-    "" "CPU EXCEPTION|PAGE FAULT|cannot read" "" "" "" 90 "" "" "" "ctrl-esc,right,down,down,down,down,down,down,down,down,ret" "[burrows] desktop up"
 # M6 exit criterion, part 2: that package is associated with a file type,
 # opened through the association, sent to a cancellable print queue, and
 # uninstalled - with the profile removed and repair proving nothing was left
-# behind, which is the whole exit statement minus the start menu (part 1).
+# behind, which is the command-line lifecycle.
 run_case "installed software is associated printed and uninstalled" \
     $'account del m6exit\naccount add m6exit m6pw\nlogon m6exit m6pw\ncd /games\npkg remove hello\npkg install /bin/hello\nassoc .txt hello\nopen /docs/notes.txt\nprint /docs/notes.txt\nprint /docs/poem.txt\nprintcancel 1\nprintflush\nassoc .txt delete\npkg remove hello\ncd /\nlogoff\nprofile delete m6exit\nrepair' \
     "Hello, World! Welcome to Mellivora OS!|print: job 1 cancelled|print: job 2 done|Unregistered: hello|profile: deleted m6exit|REPAIR_CLEAN" \
@@ -1156,17 +1145,24 @@ run_case "a loopback server answers a request" \
     "CPU EXCEPTION|PAGE FAULT|connection failed" "" "" "" 40
 run_case "VBE framebuffer + font"    "fonttest"              ""                   "" "CPU EXCEPTION|PAGE FAULT"
 run_case "sbrk heap growth"           "sbrk_test"             "SBRK_BIG_OK"        "" "CPU EXCEPTION|PAGE FAULT|Test FAILED"
+CASE_ARGS=(--expect-task-faults 1)
 run_case "user/kernel memory isolation" "memprot_test"        "MEMPROT_OK"         "" "CPU EXCEPTION|MEMPROT_FAIL"
+CASE_ARGS=(--expect-task-faults 2)
 run_case "mmap/mprotect/munmap"         "vmtest"                "VM_OK"              "" "CPU EXCEPTION|VMTEST_FAIL"
+CASE_ARGS=(--expect-task-faults 4)
 run_case "demand-zero + partial munmap"  "vmtest2"               "VM2_OK"             "" "CPU EXCEPTION|VMTEST2_FAIL"
+CASE_ARGS=(--expect-task-faults 3)
 run_case "file-backed mmap"              "vmtest3"               "VM3_OK"             "" "CPU EXCEPTION|VMTEST3_FAIL"
+CASE_ARGS=(--expect-task-faults 1)
 run_case "heap on the VMM"               "heaptest"              "HEAP_OK"            "" "CPU EXCEPTION|HEAPTEST_FAIL|PAGE FAULT"
 run_case "shared file mapping writes back" "vmtest4"             "VM4_OK"             "" "CPU EXCEPTION|VMTEST4_FAIL"
 run_case "shared mappings are coherent"   "vmtest5"               "VM5_OK"             "" "CPU EXCEPTION|VMTEST5_FAIL"
 run_case "stack guard + growth"          "stack_test"            "STACK_GROW_OK"      "" "CPU EXCEPTION|PAGE FAULT|STACK_FAIL"
 # The guard page must kill the offending task and nothing else: the shell has to
 # survive and run the next command.
-run_case "stack overflow contained"      "stack_overflow"        "task killed"        "hello" "CPU EXCEPTION|STACK_FAIL"
+CASE_ARGS=(--allow-fault)
+run_case "stack overflow contained"      "stack_overflow"        "task killed|Hello, World!"        "hello" "CPU EXCEPTION|STACK_FAIL|*** PAGE FAULT ***|KERNEL PANIC|double fault|triple fault"
+CASE_ARGS=()
 # Every launch unmaps the lower 48 stack pages of the image it replaces. Their
 # frames are private to that task, so dropping the mapping has to return them:
 # a fork+exec loop must not walk the free-page count down.
@@ -1199,12 +1195,16 @@ run_case "fault injection: OOM, disk, net" "dhcp" "FAULT_OK" "fault_inject_test"
 # vmtest2 asks for specific hints (256 MB and 320 MB), so it needs a guest whose
 # demand-zone base is below them: 192 MB is the smallest RAM above the identity
 # map and still leaves the historical hints valid.
+CASE_ARGS=(--expect-task-faults 2)
 run_case "high memory: fork + COW + munmap" "vmtest"            "VM_OK"              "" "CPU EXCEPTION|VMTEST_FAIL" 384
+CASE_ARGS=(--expect-task-faults 4)
 run_case "high memory: demand-zero pages"   "vmtest2"           "VM2_OK"             "" "CPU EXCEPTION|VMTEST2_FAIL" 192
 run_case "high memory: copy-on-write fork"  "cow_test"          "COW_OK"             "" "CPU EXCEPTION|COW_FAIL|PAGE FAULT" 384
+CASE_ARGS=(--expect-task-faults 1)
 run_case "high memory: heap workload"       "heaptest"          "HEAP_OK"            "" "CPU EXCEPTION|HEAPTEST_FAIL|PAGE FAULT" 384
 # The file paths read a block straight into a frame that may sit above the
 # identity map, so they exercise the handler's nested-fault path too.
+CASE_ARGS=(--expect-task-faults 3)
 run_case "high memory: file-backed mapping" "vmtest3"           "VM3_OK"             "" "CPU EXCEPTION|VMTEST3_FAIL" 384
 run_case "high memory: shared coherence"    "vmtest5"           "VM5_OK"             "" "CPU EXCEPTION|VMTEST5_FAIL" 384
 

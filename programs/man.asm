@@ -576,7 +576,6 @@ topic_table:
         TOPIC n_grep,    p_grep,    s_grep
         TOPIC n_find,    p_find,    s_find
         TOPIC n_edit,    p_edit,    s_edit
-        TOPIC n_bedit,   p_bedit,   s_bedit
         TOPIC n_clip,    p_clip,    s_clip
         TOPIC n_bdialog, p_bdialog, s_bdialog
         TOPIC n_asm,     p_asm,     s_asm
@@ -591,7 +590,6 @@ topic_table:
         TOPIC n_net,     p_net,     s_net
         TOPIC n_wget,    p_wget,    s_wget
         TOPIC n_ping,    p_ping,    s_ping
-        TOPIC n_burrows, p_burrows, s_burrows
         TOPIC n_syscalls,p_syscalls,s_syscalls
         TOPIC n_hbfs,    p_hbfs,    s_hbfs
         TOPIC n_keys,    p_keys,    s_keys
@@ -599,7 +597,6 @@ topic_table:
         TOPIC n_meminfo, p_meminfo, s_meminfo
         TOPIC n_tag,     p_tag,     s_tag
         TOPIC n_histgrep,p_histgrep,s_histgrep
-        TOPIC n_bnotify, p_bnotify, s_bnotify
         TOPIC n_bcal,    p_bcal,    s_bcal
         TOPIC n_plasma,  p_plasma,  s_plasma
         TOPIC n_nim,     p_nim,     s_nim
@@ -645,7 +642,6 @@ n_echo:     db "echo", 0
 n_grep:     db "grep", 0
 n_find:     db "find", 0
 n_edit:     db "edit", 0
-n_bedit:    db "bedit", 0
 n_clip:     db "clip", 0
 n_bdialog:  db "bdialog", 0
 n_asm:      db "asm", 0
@@ -660,7 +656,6 @@ n_du:       db "du", 0
 n_net:      db "net", 0
 n_wget:     db "wget", 0
 n_ping:     db "ping", 0
-n_burrows:  db "burrows", 0
 n_syscalls: db "syscalls", 0
 n_hbfs:     db "hbfs", 0
 n_keys:     db "keys", 0
@@ -668,7 +663,6 @@ n_credits:  db "credits", 0
 n_meminfo:  db "meminfo", 0
 n_tag:      db "tag", 0
 n_histgrep: db "histgrep", 0
-n_bnotify:  db "bnotify", 0
 n_bcal:     db "bcal", 0
 n_plasma:   db "plasma", 0
 n_nim:      db "nim", 0
@@ -713,7 +707,6 @@ s_echo:     db "Print arguments", 0
 s_grep:     db "Search files for a pattern", 0
 s_find:     db "Locate files by name", 0
 s_edit:     db "Modal text editor", 0
-s_bedit:    db "Burrows graphical text editor", 0
 s_clip:     db "Read/write the system clipboard", 0
 s_bdialog:  db "Scriptable dialog boxes for shell scripts", 0
 s_asm:      db "NASM-compatible assembler", 0
@@ -728,7 +721,6 @@ s_du:       db "Estimate file space usage", 0
 s_net:      db "Networking overview (drivers, sockets)", 0
 s_wget:     db "Download files over HTTP", 0
 s_ping:     db "Send ICMP echo requests", 0
-s_burrows:  db "The Burrows graphical desktop", 0
 s_syscalls: db "Mellivora system call ABI reference", 0
 s_hbfs:     db "Honey Badger File System internals", 0
 s_keys:     db "Global keyboard shortcuts", 0
@@ -736,7 +728,6 @@ s_credits:  db "Credits and license", 0
 s_meminfo:  db "Show memory usage, uptime and PID", 0
 s_tag:      db "Tag files with keywords and search by tag", 0
 s_histgrep: db "Search shell command history", 0
-s_bnotify:  db "Post a Burrows desktop notification", 0
 s_bcal:     db "Calendar with personal events", 0
 s_plasma:   db "Animated text-mode plasma demo", 0
 s_nim:      db "Single-pile Nim game (vs perfect AI)", 0
@@ -780,10 +771,8 @@ p_intro:
         db "        man shell                   read about the shell", 0x0A
         db "        man -l                      list every manual topic", 0x0A
         db "        man -k network              search topics by keyword", 0x0A
-        db "        burrows                     launch the graphical desktop", 0x0A, 0x0A
-        db "    Press F1 from anywhere in Burrows for context help.", 0x0A, 0x0A
         db "SEE ALSO", 0x0A
-        db "    shell, files, burrows, syscalls, keys", 0x0A, 0
+        db "    shell, files, syscalls, keys", 0x0A, 0
 
 p_man:
         db "MAN(1)              Mellivora OS Manual              MAN(1)", 0x0A, 0x0A
@@ -842,7 +831,7 @@ p_files:
         db "FILES(7)            Mellivora OS Manual           FILES(7)", 0x0A, 0x0A
         db "FILESYSTEM LAYOUT", 0x0A
         db "    /bin              system commands (your $PATH)", 0x0A
-        db "    /Burrows          graphical applications", 0x0A
+        db "    /apps          package registration links", 0x0A
         db "    /games            games and demos", 0x0A
         db "    /docs             documentation, including man/", 0x0A
         db "    /samples          example source files (BASIC, C, Perl, asm)", 0x0A
@@ -872,7 +861,7 @@ p_ls:
         db "EXAMPLES", 0x0A
         db "    ls               list current directory", 0x0A
         db "    ls -l /bin       long listing of /bin", 0x0A
-        db "    ls /Burrows      list graphical apps", 0x0A, 0
+        db "    ls /apps      list registration links", 0x0A, 0
 
 p_cd:
         db "CD(1)               Mellivora OS Manual               CD(1)", 0x0A, 0x0A
@@ -981,22 +970,6 @@ p_edit:
         db "    /pattern    search forward", 0x0A
         db "    :w          save", 0x0A
         db "    :q          quit (use :q! to discard changes)", 0x0A, 0
-
-p_bedit:
-        db "BEDIT(1)            Mellivora OS Manual            BEDIT(1)", 0x0A, 0x0A
-        db "NAME", 0x0A
-        db "    bedit - Burrows graphical text editor", 0x0A, 0x0A
-        db "SYNOPSIS", 0x0A
-        db "    bedit [file]", 0x0A, 0x0A
-        db "DESCRIPTION", 0x0A
-        db "    Mouse-driven editor in the Burrows desktop. Has menus,", 0x0A
-        db "    syntax-aware coloring for .asm and .bas, and integrates", 0x0A
-        db "    with the system clipboard (see clip).", 0x0A, 0x0A
-        db "SHORTCUTS", 0x0A
-        db "    Ctrl-S      save              Ctrl-O    open", 0x0A
-        db "    Ctrl-X      cut               Ctrl-C    copy", 0x0A
-        db "    Ctrl-V      paste             Ctrl-Z    undo", 0x0A
-        db "    Ctrl-F      find              Ctrl-G    go-to line", 0x0A, 0
 
 p_clip:
         db "CLIP(1)             Mellivora OS Manual             CLIP(1)", 0x0A, 0x0A
@@ -1169,24 +1142,6 @@ p_ping:
         db "    Sends ICMP echo packets to <host> and reports round-trip", 0x0A
         db "    times. Default count is 4. Press Ctrl-C to stop early.", 0x0A, 0
 
-p_burrows:
-        db "BURROWS(1)          Mellivora OS Manual          BURROWS(1)", 0x0A, 0x0A
-        db "NAME", 0x0A
-        db "    burrows - the Mellivora graphical desktop", 0x0A, 0x0A
-        db "DESCRIPTION", 0x0A
-        db "    Burrows is a window manager and application suite that runs", 0x0A
-        db "    on top of VBE-detected graphics modes (typically 800x600 or", 0x0A
-        db "    1024x768). Apps live in /Burrows and follow the b* naming", 0x0A
-        db "    convention (bedit, bsheet, bnotes, bpaint, bplayer ...).", 0x0A, 0x0A
-        db "GLOBAL KEYS", 0x0A
-        db "    F1            help on the focused window", 0x0A
-        db "    F2            launcher menu", 0x0A
-        db "    Alt-Tab       switch windows", 0x0A
-        db "    Alt-F4        close window", 0x0A
-        db "    Win+L         lock screen / start screensaver", 0x0A, 0x0A
-        db "SEE ALSO", 0x0A
-        db "    bedit, bsheet, bnotes, bpaint, bsysmon, bsettings", 0x0A, 0
-
 p_syscalls:
         db "SYSCALLS(2)         Mellivora OS Manual         SYSCALLS(2)", 0x0A, 0x0A
         db "INVOCATION", 0x0A
@@ -1231,7 +1186,6 @@ p_keys:
         db "    Ctrl-Alt-Del   reboot", 0x0A
         db "    Ctrl-Alt-F1    switch to text console 1", 0x0A
         db "    Ctrl-Alt-F2    switch to text console 2", 0x0A
-        db "    Ctrl-Alt-G     toggle Burrows / shell", 0x0A, 0x0A
         db "SHELL", 0x0A
         db "    Up / Down      command history", 0x0A
         db "    Tab            completion", 0x0A
@@ -1239,7 +1193,6 @@ p_keys:
         db "    Ctrl-C         interrupt foreground job", 0x0A
         db "    Ctrl-D         end of input / exit shell", 0x0A
         db "    Ctrl-L         clear screen", 0x0A, 0x0A
-        db "BURROWS", 0x0A
         db "    F1             contextual help", 0x0A
         db "    F2             launcher", 0x0A
         db "    Alt-Tab        cycle windows", 0x0A
@@ -1296,20 +1249,6 @@ p_histgrep:
         db "    exists). Matching lines are printed in their original order.", 0x0A, 0x0A
         db "SEE ALSO", 0x0A
         db "    grep, shell", 0x0A, 0
-
-p_bnotify:
-        db "BNOTIFY(1)          Mellivora OS Manual          BNOTIFY(1)", 0x0A, 0x0A
-        db "NAME", 0x0A
-        db "    bnotify - post a Burrows desktop notification", 0x0A, 0x0A
-        db "SYNOPSIS", 0x0A
-        db "    bnotify [-c <attr>] <message...>", 0x0A, 0x0A
-        db "DESCRIPTION", 0x0A
-        db "    Sends <message> to the Burrows notification daemon. The", 0x0A
-        db "    optional -c flag selects a VGA text attribute byte (decimal", 0x0A
-        db "    or 0x.. hex); the default is 0x0E (yellow on black).", 0x0A, 0x0A
-        db "EXAMPLES", 0x0A
-        db "    bnotify Build complete", 0x0A
-        db "    bnotify -c 0x4F Disk almost full", 0x0A, 0
 
 p_bcal:
         db "BCAL(1)             Mellivora OS Manual             BCAL(1)", 0x0A, 0x0A
@@ -1421,8 +1360,8 @@ p_tutorial:
         db "    tutorial", 0x0A, 0x0A
         db "DESCRIPTION", 0x0A
         db "    An eight-page guided introduction covering the shell, the", 0x0A
-        db "    manual system, the filesystem, pipelines, the Burrows", 0x0A
-        db "    desktop, programming and useful next steps.", 0x0A, 0x0A
+        db "    manual system, the filesystem, pipelines, standalone graphics", 0x0A
+        db "    programming and useful next steps.", 0x0A, 0x0A
         db "KEYS", 0x0A
         db "    Enter advance, b back, q quit", 0x0A, 0
 

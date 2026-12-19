@@ -3,15 +3,16 @@
 
 %include "syscalls.inc"
 %include "lib/gui.inc"
+%include "lib/burrows_palettes.inc"
 
-NUM_COLORS      equ 6
+NUM_COLORS      equ 12
 
 start:
         ; Create window
         mov eax, 100
         mov ebx, 80
         mov ecx, 340
-        mov edx, 280
+        mov edx, 320
         mov esi, title_str
         call gui_create_window
         cmp eax, -1
@@ -76,6 +77,10 @@ start:
         je .dec_green
         cmp ebx, 'B'
         je .dec_blue
+        cmp ebx, '1'
+        je .reset_theme
+        cmp ebx, '2'
+        je .heritage_theme
         cmp ebx, 13             ; Enter = apply
         je .apply_theme
         jmp .main_loop
@@ -95,63 +100,83 @@ start:
 
 .inc_red:
         call get_sel_ptr
-        mov eax, [edi]
-        add eax, 0x00040000     ; +4 to red channel
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 2]
+        add eax, 4
+        cmp eax, 255
+        jbe .inc_red_store
+        mov eax, 255
+.inc_red_store:
+        mov [edi + 2], al
         mov byte [modified], 1
         jmp .main_loop
+
 .dec_red:
         call get_sel_ptr
-        mov eax, [edi]
-        sub eax, 0x00040000
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 2]
+        sub eax, 4
+        jnc .dec_red_store
+        mov eax, 0
+.dec_red_store:
+        mov [edi + 2], al
         mov byte [modified], 1
         jmp .main_loop
+
 .inc_green:
         call get_sel_ptr
-        mov eax, [edi]
-        add eax, 0x00000400     ; +4 to green
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 1]
+        add eax, 4
+        cmp eax, 255
+        jbe .inc_green_store
+        mov eax, 255
+.inc_green_store:
+        mov [edi + 1], al
         mov byte [modified], 1
         jmp .main_loop
+
 .dec_green:
         call get_sel_ptr
-        mov eax, [edi]
-        sub eax, 0x00000400
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 1]
+        sub eax, 4
+        jnc .dec_green_store
+        mov eax, 0
+.dec_green_store:
+        mov [edi + 1], al
         mov byte [modified], 1
         jmp .main_loop
+
 .inc_blue:
         call get_sel_ptr
-        mov eax, [edi]
-        add eax, 0x00000004     ; +4 to blue
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 0]
+        add eax, 4
+        cmp eax, 255
+        jbe .inc_blue_store
+        mov eax, 255
+.inc_blue_store:
+        mov [edi + 0], al
         mov byte [modified], 1
         jmp .main_loop
+
 .dec_blue:
         call get_sel_ptr
-        mov eax, [edi]
-        sub eax, 0x00000004
-        and eax, 0x00FFFFFF
-        mov [edi], eax
+        movzx eax, byte [edi + 0]
+        sub eax, 4
+        jnc .dec_blue_store
+        mov eax, 0
+.dec_blue_store:
+        mov [edi + 0], al
         mov byte [modified], 1
         jmp .main_loop
 
 .handle_click:
         ; EBX = rel x, ECX = rel y
-        ; Check color list clicks (y: 40..40+6*30)
+        ; Check color list clicks (y: 40..40+12*18)
         cmp ecx, 40
         jl .check_buttons
         mov eax, ecx
         sub eax, 40
         xor edx, edx
         push ebx
-        mov ebx, 30
+        mov ebx, 18
         div ebx
         pop ebx
         cmp eax, NUM_COLORS
@@ -160,10 +185,10 @@ start:
         jmp .main_loop
 
 .check_buttons:
-        ; Apply button: x=10..90, y=240..260
-        cmp ecx, 240
-        jl .main_loop
+        ; Apply button: x=10..90, y=260..280
         cmp ecx, 260
+        jl .main_loop
+        cmp ecx, 280
         jg .main_loop
         cmp ebx, 10
         jl .check_reset
@@ -189,6 +214,11 @@ start:
 .reset_theme:
         ; Load default colors
         mov esi, default_theme
+        jmp .copy_preset
+.heritage_theme:
+        mov esi, heritage_theme
+.copy_preset:
+        cld
         mov edi, theme_buf
         mov ecx, 48 / 4
         rep movsd
@@ -224,7 +254,7 @@ draw_settings:
         mov ebx, 0
         mov ecx, 0
         mov edx, 340
-        mov esi, 280
+        mov esi, 320
         mov edi, 0x00E8E8E8
         call gui_fill_rect
 
@@ -247,10 +277,10 @@ draw_settings:
         mov eax, [win_id]
         mov ebx, 4
         mov ecx, ebp
-        imul ecx, 30
+        imul ecx, 18
         add ecx, 38
         mov edx, 320
-        mov esi, 28
+        mov esi, 17
         mov edi, 0x00C0D8FF
         call gui_fill_rect
 .ds_no_hl:
@@ -258,8 +288,8 @@ draw_settings:
         mov eax, [win_id]
         mov ebx, 10
         mov ecx, ebp
-        imul ecx, 30
-        add ecx, 44
+        imul ecx, 18
+        add ecx, 40
         mov esi, ebp
         shl esi, 4              ; *16
         add esi, color_names
@@ -270,10 +300,10 @@ draw_settings:
         mov eax, [win_id]
         mov ebx, 160
         mov ecx, ebp
-        imul ecx, 30
+        imul ecx, 18
         add ecx, 40
         mov edx, 32
-        mov esi, 20
+        mov esi, 15
         push ebp
         mov edi, ebp
         shl edi, 2
@@ -290,8 +320,8 @@ draw_settings:
         mov eax, [win_id]
         mov ebx, 200
         mov ecx, ebp
-        imul ecx, 30
-        add ecx, 44
+        imul ecx, 18
+        add ecx, 40
         mov esi, rgb_str_buf
         mov edi, 0x00404040
         call gui_draw_text
@@ -304,14 +334,14 @@ draw_settings:
         ; Apply button
         mov eax, [win_id]
         mov ebx, 10
-        mov ecx, 240
+        mov ecx, 260
         mov edx, 80
         mov esi, 20
         mov edi, 0x00C0C0C0
         call gui_fill_rect
         mov eax, [win_id]
         mov ebx, 20
-        mov ecx, 242
+        mov ecx, 262
         mov esi, btn_apply
         mov edi, 0x00000000
         call gui_draw_text
@@ -319,14 +349,14 @@ draw_settings:
         ; Reset button
         mov eax, [win_id]
         mov ebx, 100
-        mov ecx, 240
+        mov ecx, 260
         mov edx, 80
         mov esi, 20
         mov edi, 0x00C0C0C0
         call gui_fill_rect
         mov eax, [win_id]
         mov ebx, 110
-        mov ecx, 242
+        mov ecx, 262
         mov esi, btn_reset
         mov edi, 0x00000000
         call gui_draw_text
@@ -334,9 +364,16 @@ draw_settings:
         ; Instructions
         mov eax, [win_id]
         mov ebx, 10
-        mov ecx, 264
+        mov ecx, 284
         mov esi, instr_str
         mov edi, 0x00808080
+        call gui_draw_text
+
+        mov eax, [win_id]
+        mov ebx, 10
+        mov ecx, 300
+        mov esi, preset_str
+        mov edi, 0x00404040
         call gui_draw_text
 
         popad
@@ -408,24 +445,40 @@ title_str:      db "Settings", 0
 hdr_str:        db "Desktop Theme Colors", 0
 btn_apply:      db " Apply", 0
 btn_reset:      db " Reset", 0
-instr_str:      db "r/g/b=inc R/G/B=dec Enter=apply", 0
+instr_str:      db "RGB adjust; Enter=apply; Esc=close", 0
+preset_str:     db "1=Classic  2=Heritage", 0
 
 color_names:
-        db "Desktop BG", 0, 0, 0, 0, 0, 0   ; 16 bytes each
-        db "Taskbar", 0, 0, 0, 0, 0, 0, 0, 0, 0
-        db "Title Active", 0, 0, 0, 0
-        db "Title Inactive", 0, 0
-        db "Window BG", 0, 0, 0, 0, 0, 0, 0
-        db "Text Color", 0, 0, 0, 0, 0, 0
+        db "Desktop BG", 0
+        times 16 - 11 db 0
+        db "Taskbar", 0
+        times 16 - 8 db 0
+        db "Title Active", 0
+        times 16 - 13 db 0
+        db "Title Inactive", 0
+        times 16 - 15 db 0
+        db "Title Text", 0
+        times 16 - 11 db 0
+        db "Window BG", 0
+        times 16 - 10 db 0
+        db "Window Border", 0
+        times 16 - 14 db 0
+        db "Menu BG", 0
+        times 16 - 8 db 0
+        db "Menu Text", 0
+        times 16 - 10 db 0
+        db "Menu Highlight", 0
+        times 16 - 15 db 0
+        db "Button BG", 0
+        times 16 - 10 db 0
+        db "Accent", 0
+        times 16 - 7 db 0
 
-; Default theme
+; Both complete 48-byte ABI palettes share the kernel source.
 default_theme:
-        dd 0x003A6EA5           ; Desktop BG
-        dd 0x00C0C0C0           ; Taskbar
-        dd 0x000A246A           ; Title Active
-        dd 0x00808080           ; Title Inactive
-        dd 0x00FFFFFF           ; Window BG
-        dd 0x00000000           ; Text Color
+        BURROWS_CLASSIC_PALETTE
+heritage_theme:
+        BURROWS_HERITAGE_PALETTE
 
 ; BSS
 win_id:         dd 0

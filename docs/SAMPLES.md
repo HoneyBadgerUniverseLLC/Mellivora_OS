@@ -1,18 +1,11 @@
 # Mellivora Sample Programs
 
-The `samples/` directory contains 46 teaching examples: 2 NASM programs, 19 C
+The `samples/` directory contains 44 teaching examples: 19 C
 programs, 11 Perl scripts, 6 BASIC programs and 8 batch scripts. `make full` copies the source
 files into the image under `/samples`; the examples are not assembled into the
 normal `/bin` or `/games` program sets.
 
 ## Complete Catalog
-
-### NASM (2)
-
-| Sample | Focus | Validation / execution |
-| --- | --- | --- |
-| `hello_burrows.asm` | Burrows window lifecycle, drawing, events, sleep, Escape handling | `nasm -f bin -Iprograms/ -o hello_burrows.bin samples/hello_burrows.asm`, then install and run in QEMU |
-| `notify.asm` | `SYS_NOTIFY`, console output, colors, and clean exit | `nasm -f bin -Iprograms/ -o notify.bin samples/notify.asm`, then install and run in QEMU |
 
 ### C and TCC (19)
 
@@ -90,9 +83,7 @@ The same scripts can be syntax-checked on the host with `perl -c samples/name.pl
 
 1. Start with `hello.c`, `hello.bas`, or `hello.pl`.
 2. Read `word_stats.c` for functions, arrays, and loops.
-3. Read `notify.asm` for direct syscall usage.
-4. Read `hello_burrows.asm` for the GUI lifecycle.
-5. Compare `prime_report.pl` and `csv_totals.pl` for two data-processing styles.
+3. Compare `prime_report.pl` and `csv_totals.pl` for two data-processing styles.
 
 ## Automated Checks
 

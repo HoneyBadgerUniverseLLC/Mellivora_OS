@@ -16,10 +16,12 @@ The [live installer design](LIVE_INSTALL_DESIGN.md) separates RAM boot from
 disk installation; the [live media lifecycle](LIVE_ISO_LIFECYCLE.md) explains
 artifact immutability, the qualification gates and published hashes.
 
-At 15.2.0 HBFS v3 remains the default; v4 is optional. HBFS v5 is
+At 16.0.0 fresh unencrypted installations use HBFS v4; existing v3
+plain volumes retain their format. Encrypted volumes are refused; the
+volume encryption implementation is archived in Experiment/Encryption. HBFS v5 is
 design work, not a released filesystem. Keep separate disposable virtual
 disks for format tests; never use a physical host disk for installer
-experiments. The [15.2.0 qualification record](release-15.2.0/QUALIFICATION.md)
+experiments. The [16.0 practical qualification and release scope](release-16/RELEASE-NOTES.md)
 and [known issues](KNOWN_ISSUES.md) distinguish QEMU/UTM testing from
 physical hardware outcomes. Physical page faults and resets are
 unresolved. No physical install qualification is claimed. The
@@ -143,7 +145,6 @@ The kernel starts executing at 1 MB in 32-bit protected mode.
    - AC'97 audio
    - ATA Bus Master DMA
    - VirtIO devices
-   - Burrows desktop compositor
    - AHCI SATA controller (`ahci_init`)
    - HBFS filesystem (with VFS mount)
    - GDB remote stub (`gdbstub_init`)
@@ -152,7 +153,6 @@ The kernel starts executing at 1 MB in 32-bit protected mode.
    - AC'97 audio
    - ATA Bus Master DMA
    - VirtIO devices
-   - Burrows desktop compositor
    - HBFS filesystem
    - Default environment variables
 2. Prints the HB Lair banner
@@ -2047,7 +2047,7 @@ length, which also rejects a range that wraps past 2^32):
 | 35 | `SYS_YIELD` | — | EAX=0 (cooperative yield) |
 | 36 | `SYS_MOUSE` | — | EAX=x, EBX=y, ECX=buttons |
 | 37 | `SYS_FRAMEBUF` | EBX=sub (0=info,1=set,2=restore,3=drawtext,4=present) | varies |
-| 38 | `SYS_GUI` | EBX=sub-function | varies |
+| 38 | `SYS_GUI` | Reserved desktop ABI | EAX=-1 |
 | 39 | `SYS_SOCKET` | EBX=type (1=TCP,2=UDP) | EAX=fd |
 | 40 | `SYS_CONNECT` | EBX=fd, ECX=ip, EDX=port | EAX=0/-1 |
 | 41 | `SYS_SEND` | EBX=fd, ECX=buf, EDX=len | EAX=bytes |
@@ -2066,9 +2066,9 @@ length, which also rejects a range that wraps past 2^32):
 | 54 | `SYS_GETPID` | — | EAX=pid |
 | 55 | `SYS_CLIPBOARD_COPY` | EBX=buf, ECX=len | EAX=0 |
 | 56 | `SYS_CLIPBOARD_PASTE` | EBX=buf, ECX=maxlen | EAX=len |
-| 57 | `SYS_NOTIFY` | EBX=text, EDX=color | EAX=0 |
-| 58 | `SYS_FILE_OPEN_DLG` | EBX=title, EDX=filter | EAX=1/0, ECX=name |
-| 59 | `SYS_FILE_SAVE_DLG` | EBX=title, EDX=filter | EAX=1/0, ECX=name |
+| 57 | `SYS_NOTIFY` | Reserved desktop ABI | EAX=-1 |
+| 58 | `SYS_FILE_OPEN_DLG` | Reserved desktop ABI | EAX=0, ECX=0 (cancelled) |
+| 59 | `SYS_FILE_SAVE_DLG` | Reserved desktop ABI | EAX=0, ECX=0 (cancelled) |
 | 60 | `SYS_PIPE_CREATE` | — | EAX=pipe_id |
 | 61 | `SYS_PIPE_WRITE` | EBX=id, ECX=buf, EDX=len | EAX=written |
 | 62 | `SYS_PIPE_READ` | EBX=id, ECX=buf, EDX=max | EAX=read |
@@ -2144,11 +2144,11 @@ length, which also rejects a range that wraps past 2^32):
 | 132 | `SYS_GETEGID` | — | EAX=egid |
 | 133 | `SYS_ACCESS` | EBX=path, ECX=mode | EAX=0/-1 |
 | 134 | `SYS_PIPE2` | EBX=pipefd[2], ECX=flags | EAX=0/-1 |
-| 135 | `SYS_SURFACE_CREATE` | EBX=w, ECX=h, EDX=x, ESI=y | EAX=surf_id/-1 |
-| 136 | `SYS_SURFACE_COMMIT` | EBX=id, ECX=dx, EDX=dy, ESI=dw, EDI=dh | EAX=0/-1 |
-| 137 | `SYS_SURFACE_DESTROY` | EBX=surf_id | EAX=0/-1 |
-| 138 | `SYS_SURFACE_MOVE` | EBX=id, ECX=x, EDX=y | EAX=0/-1 |
-| 139 | `SYS_SURFACE_RESIZE` | EBX=id, ECX=w, EDX=h | EAX=0/-1 |
+| 135 | `SYS_SURFACE_CREATE` | Reserved desktop ABI | EAX=-1 |
+| 136 | `SYS_SURFACE_COMMIT` | Reserved desktop ABI | EAX=-1 |
+| 137 | `SYS_SURFACE_DESTROY` | Reserved desktop ABI | EAX=-1 |
+| 138 | `SYS_SURFACE_MOVE` | Reserved desktop ABI | EAX=-1 |
+| 139 | `SYS_SURFACE_RESIZE` | Reserved desktop ABI | EAX=-1 |
 | 140 | `SYS_ALARM` | EBX=seconds (0=cancel) | EAX=prev_secs |
 | 141 | `SYS_GETXATTR` | EBX=file, ECX=key, EDX=val_buf, ESI=max | EAX=len/-1 |
 | 142 | `SYS_SETXATTR` | EBX=file, ECX=key, EDX=val_ptr | EAX=0/-1 |

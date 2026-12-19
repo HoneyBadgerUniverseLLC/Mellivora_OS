@@ -193,8 +193,24 @@ live_populate:
         mov ecx, [.lp_size]
         mov edi, [.lp_data]
         call hbfs_create_file
-        jc .lp_bad
-        jmp .lp_advance
+        jnc .lp_advance
+        ; The archive was already bounds/CRC checked. Distinguish creation
+        ; or I/O failure from an invalid archive without changing the gate.
+        mov esi, .lp_file_label
+        call serial_print
+        mov esi, [.lp_name]
+        call serial_print
+        mov esi, .lp_size_label
+        call serial_print
+        mov eax, [.lp_size]
+        call serial_print_dec
+        mov esi, .lp_hbfs_label
+        call serial_print
+        movzx eax, byte [hbfs_last_err]
+        call serial_print_dec
+        mov esi, live_progress_nl
+        call serial_print
+        jmp .lp_bad
 .lp_mkdir:
         mov dword [.lp_reason], 7
         mov esi, [.lp_name]
@@ -308,6 +324,9 @@ live_populate:
 .lp_crc_label: db "LIVE: CRC expected / actual: ",0
 .lp_error_label: db "LIVE: error code ",0
 .lp_entry_label: db " at entry ",0
+.lp_file_label: db "LIVE: create failed for ",0
+.lp_size_label: db " size=",0
+.lp_hbfs_label: db " hbfs_error=",0
 .lp_magic_label: db "LIVE: magic loader/pre/post PMM/now: ",0
 .lp_base_label: db "LIVE: archive address / bytes (hex): ",0
 .lp_count: dd 0

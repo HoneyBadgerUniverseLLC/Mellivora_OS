@@ -105,11 +105,9 @@ echo "[HBFS superblock]"
 SB_LBA=$(grep -E -o 'HBFS_SUPERBLOCK_LBA[[:space:]]+equ[[:space:]]+[0-9]+' kernel.asm | grep -E -o '[0-9]+$')
 SB_OFF=$((SB_LBA * 512))
 MAGIC=$(hex_bytes "$IMG" "$SB_OFF" 4)
-# HBFS_MAGIC = 0x48424653 -> little-endian on disk: 53 46 42 48
-check "Superblock magic = HBFS" "[[ '$MAGIC' == '53464248' ]]"
-
+# Validate the magic/version pair, not two independent ranges.
 VERSION=$(u32le_hex "$IMG" $((SB_OFF + 4)))
-check "Superblock version is supported (1-3)"  "[[ '$VERSION' == '00000001' || '$VERSION' == '00000002' || '$VERSION' == '00000003' ]]"
+check "Supported HBFS magic/version pair (v1-v4)" "[[ ('$MAGIC' == '53464248' && ('$VERSION' == '00000001' || '$VERSION' == '00000002' || '$VERSION' == '00000003')) || ('$MAGIC' == '53464234' && '$VERSION' == '00000004') ]]"
 
 BLKSZ=$(u32le_hex "$IMG" $((SB_OFF + 28)))
 check "Block size = 4096 (0x1000)" "[[ '$BLKSZ' == '00001000' ]]"

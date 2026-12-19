@@ -105,18 +105,18 @@ banner_str:
         db 0xC9                                             ; ╔
         times 78 db 0xCD                                   ; ══...══
         db 0xBB                                             ; ╗
-        db 0xBA, "      Mellivora OS  v15.2.0          Honey Badger Operating System           ", " ", 0xBA
+        db 0xBA, "      Mellivora OS  v16.0.0          Honey Badger Operating System           ", " ", 0xBA
         db 0xCC                                             ; ╠
         times 78 db 0xCD                                   ; ══...══
         db 0xB9                                             ; ╣
-        db 0xBA, " HBFS v3/4 ", 0xF9, "  210 syscalls  ", 0xF9, "  VFS Layer  ", 0xF9, "  Burrows GUI   ", 0xF9, "  Ring 3         ", " ", 0xBA
+        db 0xBA, " HBFS v3/4 ", 0xF9, "  210 syscalls  ", 0xF9, "  VFS Layer  ", 0xF9, "  Text shell    ", 0xF9, "  Ring 3         ", " ", 0xBA
         db 0xC8                                             ; ╚
         times 78 db 0xCD                                   ; ══...══
         db 0xBC, 0                                        ; ╝\0
 
 motd_str:
-        db "  help <command>  |  burrows for the desktop  |  theme <name> for colours", 0x0A
-        db "  Programs live in /bin, /games and /Burrows; 'dir /bin' lists them", 0x0A, 0
+        db "  help <command>  |  theme <name> for colours", 0x0A
+        db "  Programs live in /bin and /games; 'dir /bin' lists them", 0x0A, 0
 
 msg_boot_time:  db "  Boot complete in ", 0
 msg_boot_suf:   db "s", 0x0A, 0
@@ -127,10 +127,10 @@ msg_boot_suf:   db "s", 0x0A, 0
 msg_boot_ok:    db "MELLIVORA_BOOT_OK", 0x0A, 0
 
 version_text:
-        db "Mellivora OS v15.2.0 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
+        db "Mellivora OS v16.0.0 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
         db "  Kernel:        Mellivora (32-bit protected mode, ring 0/3)", 0x0A
         db "  Init System:   Ratel (hardware & subsystem initialization)", 0x0A
-        db "  Shell:         HB Lair v15.0 (Honey Badger Lair)", 0x0A
+        db "  Shell:         HB Lair v16.0 (Honey Badger Lair)", 0x0A
         db "  Utilities:     HBU (Honey Badger Utilities)", 0x0A
         db "  Address Space: 4 GB flat memory model", 0x0A
         db "  Disk:          ATA PIO + Bus Master DMA + AHCI SATA, LBA48 (up to 128 PB)", 0x0A
@@ -152,8 +152,7 @@ version_text:
         db "  PCI:           Bus enumeration (buses 0-7, 64-entry table)", 0x0A
         db "  VirtIO:        virtio-blk (block) + virtio-net (network)", 0x0A
         db "  Syscalls:      INT 0x80 (210 syscalls)", 0x0A
-        db "  Desktop:       Burrows (VBE 1024x768, 32 bpp)", 0x0A
-        db "  Compositor:    Surface IPC, multi-window desktop compositor", 0x0A
+        db "  Interface:     text shell; standalone graphics", 0x0A
         db "  Scheduler:     Priority-based preemptive (128 tasks, 4 levels)", 0x0A
         db "  Signals:       POSIX-style (INT/KILL/TERM/TSTP/CONT/USR1/USR2)", 0x0A
         db "  Line Editor:   Tab completion, history, Ctrl+A/E/U/W/K/L/C", 0x0A
@@ -170,7 +169,7 @@ shell_prompt_pre:  db "Lair:", 0
 shell_announced:   db 0
 msg_shell_ready:   db "SHELL_READY", 10, 0
 shell_prompt_post: db "> ", 0
-default_path:      db "PATH=/bin:/games:/Burrows", 0
+default_path:      db "PATH=/bin:/games", 0
 path_env_name:     db "PATH", 0
 
 ; Command strings
@@ -271,16 +270,12 @@ cmd_color_str:  db "color", 0
 cmd_size_str:   db "size", 0
 cmd_strings_str: db "strings", 0
 cmd_mouse_str:  db "mouse", 0
-cmd_gui_str:    db "burrows", 0
-cmd_logonui_str: db "logonui", 0
-cmd_props_str:  db "props", 0
 cmd_gfx_str:    db "gfx", 0
 cmd_ping_str:   db "ping", 0
 cmd_ifconfig_str: db "ifconfig", 0
 cmd_ssh_str:    db "ssh", 0
 cmd_dhcp_str:   db "dhcp", 0
 cmd_arp_str:    db "arp", 0
-cmd_scrsaver_str: db "scrsaver", 0
 cmd_whoami_str: db "whoami", 0
 cmd_sc_str:     db "sc", 0
 cmd_account_str: db "account", 0
@@ -293,9 +288,6 @@ cmd_unlock_str: db "unlock", 0
 cmd_switch_str: db "switch", 0
 cmd_assoc_str:   db "assoc", 0
 cmd_open_str:    db "open", 0
-msg_logonui_active: db "logonui: log off before starting a new session", 0x0A, 0
-msg_props_usage: db "Usage: props <filename>", 0x0A, 0
-msg_props_no_vbe: db "props: VBE not available", 0x0A, 0
 assoc_user_prefix: db "\Registry\User\", 0
 assoc_machine_prefix: db "\Registry\Machine\Software\Classes\", 0
 assoc_classes_suffix: db "\Software\Classes\", 0
@@ -400,24 +392,10 @@ msg_export_usage: db "  Usage: export NAME=VALUE", 0x0A, 0
 default_task_name: db "user", 0
 
 ; Screensaver strings
-msg_scrsaver_set:  db "  Screensaver mode set to: ", 0
-msg_scrsaver_cur:  db "  Current screensaver mode: ", 0
-msg_scrsaver_help: db "  Usage: scrsaver [0-4]", 0x0A
                    db "    0 = Starfield   1 = Matrix", 0x0A
                    db "    2 = Pipes       3 = Bouncing logo", 0x0A
                    db "    4 = Plasma", 0x0A, 0
 
-scr_mode_names:
-        dd scr_mode_0
-        dd scr_mode_1
-        dd scr_mode_2
-        dd scr_mode_3
-        dd scr_mode_4
-scr_mode_0: db "Starfield", 0
-scr_mode_1: db "Matrix", 0
-scr_mode_2: db "Pipes", 0
-scr_mode_3: db "Bouncing logo", 0
-scr_mode_4: db "Plasma", 0
 
 
 ; Messages
@@ -1139,7 +1117,6 @@ program_refused: resb 1          ; 1 = found, but the loader refused the image
 bg_launch_flag:  resb 1          ; 1 = next exec should launch as background task
 last_bg_pid:     resd 1          ; PID of the most recently launched background task
 prog_name_buf:   resb 256        ; Parsed program name from command line
-props_name_buf:  resb 128        ; File the `props` property sheet edits
 parent_prog_name: resb 256       ; Parent program name for SYS_EXEC return
 parent_active:    resb 1         ; 1 = re-launch parent after child exits
 program_stack_top: resd 1        ; randomised user stack top for this launch
@@ -1493,9 +1470,6 @@ vm_next:          resd MAX_TASKS             ; per-task allocation bump pointer
 vm_rng:           resd 1
 vm_file_path:     resb 256                    ; SYS_MMAP_FILE path staging
 
-; Burrows desktop settings: persisted theme (see burrows_config_load/save)
-burrows_cfg_buf:  resb 4096       ; one HBFS block, the read path fills it whole
-
 ; Clipboard
 clipboard_buf:    resb 16384      ; 16 KB clipboard buffer (cross-app paste)
 clipboard_len:    resd 1          ; Current clipboard content length
@@ -1504,28 +1478,6 @@ clipboard_len:    resd 1          ; Current clipboard content length
 dmesg_buf:        resb 8192
 dmesg_head:       resd 1          ; next write index (wraps mod DMESG_ENTRIES)
 dmesg_count:      resd 1          ; total entries ever written
-
-; Screensaver
-scr_idle_count:   resd 1          ; Idle tick counter
-scr_mode:         resb 1          ; Active screensaver mode (0-4)
-scr_rng_state:    resd 1          ; PRNG state
-scr_star_x:       resw SCR_NUM_STARS
-scr_star_y:       resw SCR_NUM_STARS
-scr_star_z:       resw SCR_NUM_STARS
-scr_matrix_pos:   resb SCR_MATRIX_COLS
-scr_matrix_spd:   resb SCR_MATRIX_COLS
-scr_matrix_chr:   resb SCR_MATRIX_COLS * SCR_MATRIX_ROWS
-scr_matrix_tick:  resb 1
-scr_pipe_x:       resd SCR_NUM_PIPES
-scr_pipe_y:       resd SCR_NUM_PIPES
-scr_pipe_dir:     resb SCR_NUM_PIPES
-scr_pipe_color:   resd SCR_NUM_PIPES
-scr_pipe_seg:     resb SCR_NUM_PIPES
-scr_pipe_frame:   resd 1
-scr_bounce_x:     resd 1
-scr_bounce_y:     resd 1
-scr_bounce_dx:    resd 1
-scr_bounce_dy:    resd 1
 
 watch_interval:   resd 1
 watch_cmd_buf:    resb 256
