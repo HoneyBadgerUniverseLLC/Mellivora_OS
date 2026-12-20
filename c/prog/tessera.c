@@ -14,6 +14,12 @@ static int key(void) { return mv_syscall(SYS_GETCHAR,0,0,0,0,0)&255; }
 static void clear_screen(void) { mv_syscall(SYS_CLEAR,0,0,0,0,0); }
 #endif
 static tg_grid grid;
+static tg_tracker tracker;
+static void reset_repeat(void) {tg_track_reset(&tracker,&grid);}
+static unsigned tracked_step(void) {tg_step(&grid);return tg_track_observe(&tracker,&grid);}
+static void find_repeat(void) {
+    for(unsigned i=0;i<64;++i) if(tracked_step()) break;
+}
 static unsigned cx,cy,rule;
 static void glider(void) {
     tg_clear(&grid);
@@ -47,6 +53,8 @@ static void draw_console(void) {
     }
     puts("WASD/Arrows move | Space toggle | N step | G glider");
     puts("R random | C clear | B rule | T wrap | Q exit");
+    puts("F find repeat (max 64 steps; 4-frame history, shift <= 1)");
+    if(tracker.period) printf("Repeat period %u shift (%d,%d)\n",(unsigned)tracker.period,(int)tracker.dx,(int)tracker.dy);
 }
 #ifndef TESSERA_HOST
 /* SYS_FRAMEBUF is a multi-register result ABI, unlike ordinary syscalls. */
@@ -103,19 +111,26 @@ static void draw_graphics(void) {
     label(710,426,"C              Clear",0x24363B);
     label(710,454,"B              Rule",0x24363B);
     label(710,482,"T              Boundary",0x24363B);
-    label(710,510,"Q / Esc        Exit",0x24363B);
+    label(710,510,"F              Find repeat",0x24363B);
+    label(710,538,"Q / Esc        Exit",0x24363B);
+    label(710,580,"64 steps; 4-frame history",0x244B56);
+    if(tracker.period) {
+        snprintf(status,sizeof status,"Period %u shift (%d,%d)",(unsigned)tracker.period,(int)tracker.dx,(int)tracker.dy);
+        label(710,606,status,0x244B56);
+    }
     label(25,728,"64 x 64 cells  |  Green: alive  |  Amber: cursor",0x244B56);
     mv_syscall(SYS_FRAMEBUF,4,0,0,0,0);
 }
 #endif
-int main(void) {
 #ifdef TESSERA_HOST
-    return selftest();
+int main(int argc,char **argv) {
+    if(argc!=2 || strcmp(argv[1],"--interactive")) return selftest();
 #else
+int main(void) {
     char args[512]={0};mv_getargs(args,sizeof args);
     if(strstr(args,"--selftest")) return selftest();
 #endif
-    rule=0;cx=cy=0;grid.wrap=0;tg_rule(&grid,rule);glider();
+    rule=0;cx=cy=0;grid.wrap=0;tg_rule(&grid,rule);glider();reset_repeat();
     uint32_t seed=1;
 #ifndef TESSERA_HOST
     int graphical=!strstr(args,"--text") && graphics_start();
@@ -131,13 +146,14 @@ int main(void) {
         else if(c=='s'||c=='S'||c==0x81) cy=(cy+1)%64;
         else if(c=='a'||c=='A'||c==0x82) cx=(cx+63)%64;
         else if(c=='d'||c=='D'||c==0x83) cx=(cx+1)%64;
-        else if(c==' ') tg_set(&grid,cx,cy,!tg_get(&grid,cx,cy));
-        else if(c=='n'||c=='N') tg_step(&grid);
-        else if(c=='g'||c=='G') glider();
-        else if(c=='r'||c=='R') tg_random(&grid,seed++);
-        else if(c=='c'||c=='C') tg_clear(&grid);
-        else if(c=='b'||c=='B') {rule=(rule+1)%3;tg_rule(&grid,rule);}
-        else if(c=='t'||c=='T') grid.wrap^=1;
+        else if(c==' ') {tg_set(&grid,cx,cy,!tg_get(&grid,cx,cy));reset_repeat();}
+        else if(c=='n'||c=='N') tracked_step();
+        else if(c=='f'||c=='F') find_repeat();
+        else if(c=='g'||c=='G') {glider();reset_repeat();}
+        else if(c=='r'||c=='R') {tg_random(&grid,seed++);reset_repeat();}
+        else if(c=='c'||c=='C') {tg_clear(&grid);reset_repeat();}
+        else if(c=='b'||c=='B') {rule=(rule+1)%3;tg_rule(&grid,rule);reset_repeat();}
+        else if(c=='t'||c=='T') {grid.wrap^=1;reset_repeat();}
     }
 #ifndef TESSERA_HOST
     if(graphical) mv_syscall(SYS_FRAMEBUF,2,0,0,0,0);

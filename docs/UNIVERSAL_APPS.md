@@ -33,3 +33,7 @@ is not evidence of bare-metal execution.
 See c/prog/universal/NOTICE.md for the pinned upstream sources.
 HB PILOT is GPL-3.0-only. TesseraGrid's independent engine and adapter
 remain MIT; the combined Mellivora distribution retains its own terms.
+
+### Operation: Tessera Refined
+
+The TesseraGrid desktop Rust edition is the reference for the 64×64 portable engine. F advances at most 64 generations or stops at a repeating board (history of four previous generations; motion ±1 per axis only on wrap). N also records repeats. Rule/boundary changes and board mutations reset tracking. Period and signed shift are displayed in native graphical or console mode. The shared independent Life, HighLife, Seeds and B0 engine tests and host interactive run validate the behavior; native framebuffer/QEMU and Apple TV acceptance remain separate.
