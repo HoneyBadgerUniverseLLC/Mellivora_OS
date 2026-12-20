@@ -36,7 +36,12 @@ def main():
                             str(ROOT/"c/prog"/(name+".c")), "-o", str(exe)], check=True)
             if name == "tessera":
                 assert subprocess.check_output([str(exe)], timeout=5).strip() == b"TESSERA_OK"
-                print("PASS TesseraGrid engine")
+                out=subprocess.check_output([str(exe),"--interactive"],input=b"tfq",timeout=5).decode()
+                assert "Repeat period 4 shift (1,1)" in out and "Generation 4  Population 5" in out
+                test=Path(tmp)/"tessera-reference"
+                subprocess.run([os.environ.get("CC","cc"),"-std=c11","-Wall","-Wextra","-Werror",str(ROOT/"tests/tessera_reference.c"),"-o",str(test)],check=True)
+                subprocess.run([str(test)],check=True,timeout=5)
+                print("PASS TesseraGrid engine, bounded find-repeat and full-cell conformance")
                 continue
             for lines, answers, expected in CASES:
                 source = "\n".join(lines + ["/RUN"] + answers + ["/QUIT", ""])
