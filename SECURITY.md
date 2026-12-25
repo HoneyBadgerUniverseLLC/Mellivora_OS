@@ -31,7 +31,7 @@ If you discover a security issue, please report it responsibly:
 
 1. **Do NOT open a public GitHub issue** for security vulnerabilities.
 2. Use GitHub's private vulnerability reporting:
-   [Report a vulnerability](https://github.com/James-HoneyBadger/Mellivora_OS/security/advisories/new)
+   [Report a vulnerability](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/security/advisories/new)
 3. Include:
    - Description of the vulnerability
    - Steps to reproduce (assembly snippet, shell command, or disk image)
