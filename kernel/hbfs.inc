@@ -114,6 +114,8 @@ hbfs_init:
         ; previous behaviour destroyed a v4 or damaged volume on first boot.
         mov dword [hbfs_mounted], 0
         mov dword [hbfs_read_only], 0
+        mov dword [hbfs_alloc_guard], 0
+        mov dword [hbfs_bitmap_valid], 0
         mov dword [hbfs_total_blocks], 0
         mov dword [hbfs_dt_atomic], 1
         mov dword [hbfs_format_blocks], HBFS_TOTAL_BLOCKS
@@ -227,6 +229,12 @@ hbfs_init:
         ; recomputes it from the entries themselves.
         call quota_build
 
+        ; Boot writes settings before anyone has looked at the volume. A
+        ; bitmap that leaves a live block marked free must not hand that
+        ; block to the first allocation, or the boot itself creates the
+        ; duplicate ownership `repair` is supposed to find and fix.
+        call repair_guard_check
+
         popad
         ret
 
@@ -333,6 +341,7 @@ hbfs_init:
         ; cannot leave it disagreeing with the disk, because the next mount
         ; recomputes it from the entries themselves.
         call quota_build
+        call repair_guard_check
 
         cmp  dword [hbfs_read_only], 0
         jne  .v4_report_ro
@@ -588,6 +597,7 @@ hbfs_format:
         mov  eax, [hbfs_format_blocks]
         mov  dword [hbfs_total_blocks], eax
         mov  dword [hbfs_read_only],    0
+        mov  dword [hbfs_alloc_guard],  0
         mov  dword [hbfs_mounted],      1
 
         mov esi, msg_hbfs_formatted
@@ -1976,11 +1986,25 @@ hbfs_find_file:
         clc
         ret
 
+; hbfs_require_allocatable - refuse a bitmap mutation while ownership is in doubt
+; Returns: CF clear when the bitmap may be trusted for allocation and frees.
+hbfs_require_allocatable:
+        cmp dword [hbfs_alloc_guard], 0
+        jne .hra_refuse
+        clc
+        ret
+.hra_refuse:
+        mov byte [hbfs_last_err], 3
+        stc
+        ret
+
 ; Allocate N contiguous data blocks
 ; ECX = number of blocks needed
 ; Returns: EAX = first block number (relative to data start), CF set if full
 hbfs_alloc_blocks:
         pushad
+        call hbfs_require_allocatable
+        jc .alloc_guard
         ; The locals live on this call's own frame, not in the module: a
         ; snapshot preserves a block by allocating one, and that happens *while*
         ; another allocation is writing the bitmap and the superblock. With
@@ -1994,6 +2018,7 @@ hbfs_alloc_blocks:
 
         ; Read bitmap (served from the resident copy when valid)
         call hbfs_load_bitmap
+        jc .alloc_fail
 
         ; Scan for N contiguous free bits
         ; v9.0: start from HBFS_JOURNAL_BLOCKS to skip journal reserved area.
@@ -2125,6 +2150,11 @@ hbfs_alloc_blocks:
         stc
         ret
 
+.alloc_guard:
+        popad
+        stc
+        ret
+
 
 ; Allocate a single data block (convenience wrapper)
 ; Returns: EAX = block number, CF set if full
@@ -2139,6 +2169,8 @@ hbfs_alloc_block:
 ; EAX = first block number, ECX = block count
 hbfs_free_blocks:
         pushad
+        call hbfs_require_allocatable
+        jc .free_out
         mov [.free_start], eax
         mov [.free_count], ecx
 
@@ -2167,6 +2199,7 @@ hbfs_free_blocks:
 
         ; Read bitmap (served from the resident copy when valid)
         call hbfs_load_bitmap
+        jc .free_out
 
         ; Clear bits for all blocks
         mov esi, 0
@@ -2247,6 +2280,10 @@ hbfs_create_file:
         pushad
         call hbfs_require_writable
         jc .hcf_denied
+        ; A create may delete an existing entry before it allocates, so refuse
+        ; an untrusted bitmap before anything is touched.
+        call hbfs_require_allocatable
+        jc .hcf_alloc_denied
         ; Adding an entry is a write to the directory, so check that first and
         ; before the transaction opens: a refusal must not journal anything.
         call hbfs_cwd_access_current
@@ -2296,6 +2333,11 @@ hbfs_create_file:
 
 .hcf_denied:
         mov byte [hbfs_last_err], 1
+        popad
+        stc
+        ret
+
+.hcf_alloc_denied:
         popad
         stc
         ret
@@ -2794,6 +2836,8 @@ hbfs_delete_file_entry:
         pushad
         call hbfs_require_writable
         jc .hdfe_refuse
+        call hbfs_require_allocatable
+        jc .hdfe_refuse
 
         ; Give the blocks back to the user who owns the file, not to whoever is
         ; deleting it: root deleting a user's file must lower that user's
@@ -3242,6 +3286,8 @@ hbfs_dt_entry:
 ; Returns: CF=0 success, CF=1 error
 hbfs_mkdir:        pushad
         call hbfs_require_writable
+        jc .hm_denied
+        call hbfs_require_allocatable
         jc .hm_denied
         ; A subdirectory is an entry too: the parent's write bit governs it.
         call hbfs_cwd_access_current
@@ -3873,6 +3919,8 @@ sys_setmtime:
 sys_defrag:
         pushad
         call hbfs_require_writable
+        jc .sdf_fail
+        call hbfs_require_allocatable
         jc .sdf_fail
 
         call hbfs_load_bitmap

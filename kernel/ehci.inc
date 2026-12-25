@@ -508,24 +508,31 @@ ehci_control:
         ; the final qTD back. Reusing the qTDs before that writeback lands
         ; races the controller and silently kills the next transfer, so wait
         ; for the last qTD's writeback (its in-memory ACTIVE bit) as well.
+        ; Wait in milliseconds, not instruction counts: the controller
+        ; completes transfers on its own schedule, and a host that is briefly
+        ; busy must not turn one frame into a timeout.
         mov [.status_ptr], ebp
-        mov ebp, 2000000
+        mov ebp, 1000
 .poll:
         mov eax, [ebx + EHCI_QH_TOKEN]
         test eax, EHCI_T_ACTIVE
         jz .done
+        mov ecx, 1
+        call smp_delay_ms
         dec ebp
         jnz .poll
         jmp .fail
 
 .done:
         mov ebp, [.status_ptr]
-        mov ecx, 2000000
+        mov dword [.wb_left], 1000
 .wb_wait:
         mov eax, [ebp + EHCI_QTD_TOKEN]
         test eax, EHCI_T_ACTIVE
         jz .wb_done
-        dec ecx
+        mov ecx, 1
+        call smp_delay_ms
+        dec dword [.wb_left]
         jnz .wb_wait
         jmp .fail
 .wb_done:
@@ -578,6 +585,7 @@ ehci_control:
 .setup_src: dd 0
 .result:    dd 0
 .status_ptr: dd 0
+.wb_left:   dd 0
 
 ;-----------------------------------------------------------------------
 ; ehci_port_reset - reset one root port and wait for it to be enabled
