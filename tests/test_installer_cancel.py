@@ -111,7 +111,11 @@ def multi_disk(iso, required, payload_lba, payload_bytes):
             assert "Target: BIOS drive 0x81" in screen, screen
             mon.send_text("yes")
             mon.cmd("sendkey ret", 0.3)
-            await_text("Installation complete.", 180)
+            # The BIOS installer writes one MiB at a time. On software-
+            # emulated CI, the 256 MiB image was still making progress at
+            # the old 180-second limit. Scale the bounded deadline with the
+            # actual payload, and still require completion and exact hashes.
+            await_text("Installation complete.", max(180, 60 + required * 3))
         finally:
             if proc.poll() is None:
                 proc.kill()
