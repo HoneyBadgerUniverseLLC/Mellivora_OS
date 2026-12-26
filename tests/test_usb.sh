@@ -43,6 +43,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${1:-${USB_IMAGE:-$ROOT/mellivora.img}}"
 DRIVE="$ROOT/tools/qemu_drive.py"
 TIMEOUT="${USB_TIMEOUT:-180}"
+# The driver can spend TIMEOUT waiting for the boot marker and then TIMEOUT
+# waiting for --wait-for. The outer timeout has to outlast both, or it kills
+# the driver before --out is written and a failed case leaves an empty file.
+CASE_TIMEOUT=$((TIMEOUT * 2 + 30))
 
 fail() {
     printf '  FAIL  %s\n' "$*" >&2
@@ -95,17 +99,25 @@ with open(sys.argv[1], "wb") as f:
     f.write(data)
 PY
 
+show_failure() {
+    local log="$1" driver="$2"
+    if [ -s "$log" ]; then tail -80 "$log" >&2; fi
+    if [ -s "$driver" ]; then tail -20 "$driver" >&2; fi
+}
+
 run_case() {
     local name="$1"; shift
     printf '  %-38s ' "$name"
-    local log
+    local log driver
     log="$(mktemp)"
-    if QEMU="$(find_qemu)" timeout "$TIMEOUT" python3 "$DRIVE" "$IMAGE" "drivers" \
-            --timeout "$TIMEOUT" --out "$log" "$@" >/dev/null 2>&1; then
+    driver="$log.driver"
+    if QEMU="$(find_qemu)" timeout "$CASE_TIMEOUT" python3 "$DRIVE" "$IMAGE" "drivers" \
+            --timeout "$TIMEOUT" --out "$log" "$@" >/dev/null 2>"$driver"; then
         echo "PASS"
-        rm -f "$log"
+        rm -f "$log" "$driver"
     else
         echo "FAIL  (output: $log)"
+        show_failure "$log" "$driver"
         exit 1
     fi
 }
@@ -115,14 +127,16 @@ run_case() {
 run_expect() {
     local name="$1"; local command="$2"; local text="$3"; shift 3
     printf '  %-38s ' "$name"
-    local log
+    local log driver
     log="$(mktemp)"
-    if QEMU="$(find_qemu)" timeout "$TIMEOUT" python3 "$DRIVE" "$IMAGE" "$command" \
-            --timeout "$TIMEOUT" --out "$log" --expect "$text" "$@" >/dev/null 2>&1; then
+    driver="$log.driver"
+    if QEMU="$(find_qemu)" timeout "$CASE_TIMEOUT" python3 "$DRIVE" "$IMAGE" "$command" \
+            --timeout "$TIMEOUT" --out "$log" --expect "$text" "$@" >/dev/null 2>"$driver"; then
         echo "PASS"
-        rm -f "$log"
+        rm -f "$log" "$driver"
     else
         echo "FAIL  (output: $log)"
+        show_failure "$log" "$driver"
         exit 1
     fi
 }
@@ -220,13 +234,15 @@ run_expect "an unplugged stick is forgotten" disk "usb: the device was removed" 
 # footer of its output, which only appears if the shell ran the command.
 printf '  %-38s ' "it types into the shell"
 log="$(mktemp)"
-if QEMU="$(find_qemu)" timeout "$TIMEOUT" python3 "$DRIVE" "$IMAGE" "help" \
+driver="$log.driver"
+if QEMU="$(find_qemu)" timeout "$CASE_TIMEOUT" python3 "$DRIVE" "$IMAGE" "help" \
         --timeout "$TIMEOUT" --out "$log" --device usb-kbd --via sendkey \
-        --expect "for one command" >/dev/null 2>&1; then
+        --expect "for one command" >/dev/null 2>"$driver"; then
     echo "PASS"
-    rm -f "$log"
+    rm -f "$log" "$driver"
 else
     echo "FAIL  (output: $log)"
+    show_failure "$log" "$driver"
     exit 1
 fi
 

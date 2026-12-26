@@ -472,11 +472,19 @@ usb_control:
         or eax, UHCI_PTR_DEPTH
         mov [ebx + USB_QH + 4], eax
 
-        mov ebp, 2000000
+        ; A control transfer completes on the controller's frame timer, not in
+        ; this loop: one frame is a millisecond. A count of instructions is
+        ; not a timeout - 2,000,000 iterations was only about 1.5 frames, so
+        ; a briefly busy host could outrun it before the controller walked
+        ; the schedule. Wait in milliseconds, as the bulk path already does,
+        ; and allow a full second for the device to answer.
+        mov ebp, 1000
 .poll:
         mov eax, [ebx + USB_TD_STATUS + 4]
         test eax, TD_ACTIVE
         jz .done
+        mov ecx, 1
+        call smp_delay_ms
         dec ebp
         jnz .poll
 
@@ -2657,4 +2665,8 @@ msc_cb_sense:         db SCSI_REQUEST_SENSE, 0, 0, 0, 18, 0
 msc_cb_capacity:      db SCSI_READ_CAPACITY, 0, 0, 0, 0, 0, 0, 0, 0, 0
 msc_cb_read:          db SCSI_READ10, 0, 0, 0, 0, 0, 0, 0, 1, 0
 
-usb_msg_buf:          times 96 db 0
+; usb_log_failure is the longest line: 49-byte prefix + three status dwords
+; with separators + three frame/memory pointers + NUL = 104 bytes. The buffer
+; sits directly before gdbstub_init in the image, so a short buffer overwrote
+; code and turned a reported USB failure into a kernel panic.
+usb_msg_buf:          times 160 db 0

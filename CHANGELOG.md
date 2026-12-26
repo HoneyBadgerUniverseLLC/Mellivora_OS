@@ -1,5 +1,13 @@
 # Mellivora OS - Changelog
 
+## v16.0.1 - HBFS recovery and USB reliability
+
+- Refuse allocation and boot settings writes while HBFS ownership is untrusted.
+- On a damaged volume with an active snapshot, preserve access to the snapshot and require explicit snapshot drop before repair. The guarded drop detaches without altering the bitmap; repair reclaims unreferenced blocks.
+- Stabilize UHCI/EHCI control transfer timeouts, enlarge the USB diagnostic buffer, and retain diagnostic output on failure.
+- Bound installer test deadlines by payload size and verify release asset uploads safely on retry.
+- Add a snapshot recovery regression and retain existing strict qualification gates.
+
 ## v16.0.0 - Shell-first operation and reliability
 
 - HB Lair is the primary interface; Burrows is archived. Standalone graphics remain.

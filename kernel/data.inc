@@ -105,7 +105,7 @@ banner_str:
         db 0xC9                                             ; ╔
         times 78 db 0xCD                                   ; ══...══
         db 0xBB                                             ; ╗
-        db 0xBA, "      Mellivora OS  v16.0.0          Honey Badger Operating System           ", " ", 0xBA
+        db 0xBA, "      Mellivora OS  v16.0.1          Honey Badger Operating System           ", " ", 0xBA
         db 0xCC                                             ; ╠
         times 78 db 0xCD                                   ; ══...══
         db 0xB9                                             ; ╣
@@ -127,7 +127,7 @@ msg_boot_suf:   db "s", 0x0A, 0
 msg_boot_ok:    db "MELLIVORA_BOOT_OK", 0x0A, 0
 
 version_text:
-        db "Mellivora OS v16.0.0 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
+        db "Mellivora OS v16.0.1 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
         db "  Kernel:        Mellivora (32-bit protected mode, ring 0/3)", 0x0A
         db "  Init System:   Ratel (hardware & subsystem initialization)", 0x0A
         db "  Shell:         HB Lair v16.0 (Honey Badger Lair)", 0x0A
@@ -942,6 +942,7 @@ hbfs_bitmap_buf: resb HBFS_BITMAP_SIZE     ; Bitmap buffer (64KB)
 hbfs_bitmap_valid: resd 1                   ; 1 = hbfs_bitmap_buf matches the disk
 hbfs_mounted:    resd 1                     ; 1 = a volume passed mount checks (or was formatted)
 hbfs_read_only:  resd 1                     ; 1 = mounted volume must not be written (v4 without a journal)
+hbfs_alloc_guard: resd 1                    ; 1 = bitmap untrusted; refuse allocation and frees
 hbfs_total_blocks: resd 1                   ; data blocks the mounted volume declares
 dir_cache_lba:   resd 1                     ; LBA of cached directory (0 = invalid)
 ; Why the last create refused: 1 no write access, 2 the directory is full,

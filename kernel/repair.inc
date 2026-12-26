@@ -22,10 +22,11 @@
 ; and one that dies during the single bitmap write is fixed by the next run.
 ;=======================================================================
 
-REPAIR_MAX_DEPTH      equ 8
+REPAIR_MAX_DEPTH      equ HBFS_DT_MAX_DEPTH
 
 repair_ref_total:     dd 0      ; blocks the tree claims, duplicates included
 repair_missing:       dd 0      ; claimed, but the bitmap said free
+repair_claim_missing: dd 0      ; blocks the last repair_claim found free
 repair_bad:           dd 0      ; entries that cannot be trusted
 repair_shared:        dd 0      ; blocks claimed twice
 repair_entries:       dd 0      ; live entries seen
@@ -44,6 +45,7 @@ repair_fix_wanted:    dd 0      ; 1 = the operator asked for a repair
 ;-----------------------------------------------------------------------
 repair_claim:
         pushad
+        mov dword [repair_claim_missing], 0
         test ecx, ecx
         jle .rc_done
 .rc_loop:
@@ -61,6 +63,7 @@ repair_claim:
         btr dword [hbfs_bitmap_buf + edx], esi
         jc .rc_advance
         inc dword [repair_missing]
+        inc dword [repair_claim_missing]
         jmp .rc_advance
 .rc_set_bit:
         ; The rebuild pass sets one bit per claim, so a claim that finds its
@@ -199,6 +202,7 @@ repair_entry:
         push edi
         mov dword [.re_child_lba], 0
         mov dword [.re_child_sects], 0
+        mov dword [.re_dir_untrusted], 0
         cmp dword [repair_mode], 0
         jne .re_counted
         inc dword [repair_entries]
@@ -250,6 +254,20 @@ repair_entry:
         cmp edx, [hbfs_total_blocks]
         ja .re_bad
         call repair_claim
+
+        ; A directory whose own allocation is not marked used may already
+        ; have been handed to another file: its bytes cannot be trusted as a
+        ; directory, so report it damaged and do not descend into it. The
+        ; rebuild pass starts from a zeroed bitmap, so this check is only
+        ; meaningful for the first pass.
+        cmp dword [repair_mode], 0
+        jne .re_no_blocks
+        cmp dword [.re_type], FTYPE_DIR
+        jne .re_no_blocks
+        cmp dword [repair_claim_missing], 0
+        je .re_no_blocks
+        inc dword [repair_bad]
+        mov dword [.re_dir_untrusted], 1
 .re_no_blocks:
 
         ; The xattr block is a block too
@@ -271,6 +289,8 @@ repair_entry:
 
         ; A subdirectory is walked, not merely claimed
         cmp dword [.re_type], FTYPE_DIR
+        jne .re_out
+        cmp dword [.re_dir_untrusted], 0
         jne .re_out
         mov ecx, [edi + HBFS_DE_BLKCNT]
         test ecx, ecx
@@ -302,9 +322,10 @@ repair_entry:
         mov ecx, [.re_child_sects]
         ret
 
-.re_type:        dd 0
-.re_child_lba:   dd 0
-.re_child_sects: dd 0
+.re_type:          dd 0
+.re_child_lba:     dd 0
+.re_child_sects:   dd 0
+.re_dir_untrusted: dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_walk - walk one directory and everything under it
@@ -499,6 +520,46 @@ repair_pass:
         ret
 
 ;-----------------------------------------------------------------------
+; repair_guard_check - fail closed when the bitmap cannot be trusted
+;   Called at mount, before any boot writer can allocate. The same walk
+;   `repair` uses decides whether every live claim is backed by a set bit;
+;   if not, allocation is refused until an operator runs `repair fix`.
+;   Nothing is written: the resident bitmap is restored afterwards.
+;-----------------------------------------------------------------------
+repair_guard_check:
+        pushad
+        mov dword [hbfs_alloc_guard], 0
+        call hbfs_require_mounted
+        jc .rgc_done
+        call hbfs_load_bitmap
+        jc .rgc_unreadable
+        mov dword [repair_ref_total], 0
+        mov dword [repair_missing], 0
+        mov dword [repair_bad], 0
+        mov dword [repair_shared], 0
+        mov dword [repair_entries], 0
+        mov dword [repair_mode], 0
+        call repair_pass
+        mov eax, [repair_missing]
+        add eax, [repair_bad]
+        test eax, eax
+        jz .rgc_restore
+        mov dword [hbfs_alloc_guard], 1
+.rgc_restore:
+        mov dword [hbfs_bitmap_valid], 0
+        call hbfs_load_bitmap
+        jc .rgc_unreadable
+        mov dword [dir_cache_lba], 0xFFFFFFFF
+        jmp .rgc_done
+.rgc_unreadable:
+        mov dword [hbfs_bitmap_valid], 0
+        mov dword [hbfs_alloc_guard], 1
+        mov dword [dir_cache_lba], 0xFFFFFFFF
+.rgc_done:
+        popad
+        ret
+
+;-----------------------------------------------------------------------
 ; repair_scan - read the volume, walk it twice, leave the counts filled in
 ;   Out: EAX = 0 ok, -1 refused or unreadable
 ;-----------------------------------------------------------------------
@@ -596,6 +657,15 @@ repair_scan:
         jc .rs_unreadable
         jmp .rs_done
 .rs_done:
+        mov eax, [repair_bad]
+        add eax, [repair_shared]
+        add eax, [repair_missing]
+        add eax, [repair_orphans]
+        add eax, [repair_count_bad]
+        test eax, eax
+        jnz .rs_keep_guard
+        mov dword [hbfs_alloc_guard], 0
+.rs_keep_guard:
         mov dword [hbfs_bitmap_valid], 0    ; RAM no longer matches the disk
         xor eax, eax
         ret
@@ -672,6 +742,9 @@ repair_apply:
         add eax, [repair_orphans]
         jnz .ra_fail
 
+        ; The bitmap now matches the tree, so allocation may resume without
+        ; a reboot.
+        mov dword [hbfs_alloc_guard], 0
         mov dword [esp + 28], 0
         popad
         ret
@@ -837,6 +910,7 @@ msg_repair_issues:   db "REPAIR_ISSUES", 0x0A, 0
 msg_repair_trouble:  db "REPAIR_TROUBLE", 0x0A, 0
 msg_repair_refused:  db "repair: volume is read-only", 0x0A, 0
 msg_repair_writebad: db "repair: rewrite failed", 0x0A, 0
+msg_repair_snapshot: db "repair: snapshot active; save needed files, then snapshot drop and repair fix", 0x0A, 0
 msg_repair_jrnl:     db "journal discarded", 0x0A, 0
 msg_repair_jrnlbad:  db "repair: journal failed", 0x0A, 0
 msg_repair_jrnl_clean: db "journal is already clean", 0x0A, 0
@@ -900,6 +974,13 @@ cmd_repair:
         add eax, [repair_orphans]
         add eax, [repair_count_bad]
         jz .rp_report_only
+        ; Rewriting bitmap sectors with a live snapshot may need a COW
+        ; allocation. The old bitmap is untrusted and the rebuilt bitmap is
+        ; not durable yet. Never allocate or silently discard a snapshot
+        ; here. The operator may recover files from it, then explicitly drop
+        ; it without freeing any blocks and retry the ownership scan.
+        cmp dword [hbfs_snap_active], 0
+        jne .rp_snapshot_refused
         call repair_apply
         test eax, eax
         jnz .rp_write_failed
@@ -915,6 +996,14 @@ cmd_repair:
         mov edx, 1
         jmp .rp_check
 
+.rp_snapshot_refused:
+        mov dword [hbfs_alloc_guard], 1
+        mov dword [hbfs_bitmap_valid], 0
+        call hbfs_load_bitmap
+        mov esi, msg_repair_snapshot
+        call vga_print
+        popad
+        ret
 .rp_refused:
         call vga_set_error
         mov esi, msg_repair_refused

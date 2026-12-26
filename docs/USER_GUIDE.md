@@ -322,6 +322,8 @@ Use `cmd1 && cmd2` to run `cmd2` only when `cmd1` succeeds, and `cmd1 || cmd2` t
 | `snapshot [create\|info\|drop]` | Take a copy-on-write snapshot of the volume, report how much of its map is used, or drop it and give every block back (root only) |
 | `snapshot cat FILE` | Print a file as it was when the snapshot was taken, including a file deleted since |
 
+If `repair fix` reports an active snapshot on a damaged volume, save any needed snapshot files first. Only if you intend to discard that restore point, run `snapshot drop`, then `repair fix`. A guarded drop detaches the snapshot without changing the untrusted allocation bitmap; repair reclaims only blocks with no remaining owner. The repair command never drops a snapshot automatically.
+
 ### Text Processing (HBU — Honey Badger Utilities)
 
 | Command | Description |

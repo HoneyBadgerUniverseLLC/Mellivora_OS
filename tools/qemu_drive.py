@@ -632,6 +632,18 @@ def main() -> int:
             f.write("\n---- screen ----\n")
             f.write(screen.rstrip())
             f.write("\n")
+            if not ok:
+                f.write("---- result ----\n")
+                if failure:
+                    f.write(f"FAIL: {failure}\n")
+                if faults:
+                    f.write(f"FAIL: unexpected guest fault: {faults.group(0)}\n")
+                for e in missing:
+                    f.write(f"FAIL: expected text not found: {e!r}\n")
+                for r in rejected:
+                    f.write(f"FAIL: unexpected text found: {r!r}\n")
+                for r in surplus:
+                    f.write(f"FAIL: too much repeated output: {r}\n")
 
     if want_json:
         print(json.dumps({

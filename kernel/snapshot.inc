@@ -478,11 +478,17 @@ hbfs_snap_drop:
         jc .hsd_bad
 .hsd_live:
         call hbfs_journal_begin
+        jc .hsd_begin_fail
         ; Nothing here is preserved: the snapshot being dropped is the reason to
         ; preserve nothing, and a copy taken while its own map is being emptied
         ; is a copy the map will never name - one leaked block per cycle.
         inc dword [hbfs_snap_guard]
 
+        ; An explicit drop on a guarded volume must not trust the bitmap or
+        ; release a possibly shared block. Detach only; repair will reclaim
+        ; unreferenced blocks after checking every remaining owner.
+        cmp dword [hbfs_alloc_guard], 0
+        jne .hsd_clear
         mov ebx, 0
 .hsd_free_loop:
         cmp ebx, [hbfs_snap_count]
@@ -526,6 +532,7 @@ hbfs_snap_drop:
         dec dword [hbfs_snap_guard]
 
         call hbfs_journal_commit
+        jc .hsd_commit_fail
         mov dword [hbfs_snap_active], 0
         mov dword [hbfs_snap_count],  0
         mov dword [hbfs_snap_block],  0
@@ -535,7 +542,9 @@ hbfs_snap_drop:
         ret
 .hsd_fail:
         dec dword [hbfs_snap_guard]
+.hsd_begin_fail:
         call hbfs_journal_abort
+.hsd_commit_fail:
         popad
         stc
         ret
@@ -546,6 +555,7 @@ hbfs_snap_drop:
         stc
         ret
 .hsd_bad:
+        popad
         stc
         ret
 .hsd_block: dd 0
@@ -991,6 +1001,13 @@ cmd_snapshot:
         mov [snap_held], eax
         call hbfs_snap_drop
         jc .cs_out
+        cmp dword [hbfs_alloc_guard], 0
+        je .cs_drop_freed
+        mov esi, msg_snap_detached
+        call vga_print
+        popad
+        ret
+.cs_drop_freed:
         mov esi, msg_snap_dropped
         call vga_print
         mov eax, [snap_held]
@@ -1041,6 +1058,7 @@ snap_held: dd 0
 
 msg_snap_created:  db "snapshot: taken, ", 0
 msg_snap_dropped:  db "snapshot: dropped, ", 0
+msg_snap_detached: db "snapshot: detached; run repair fix to reclaim blocks", 0x0A, 0
 msg_snap_dropped_copies: db " block(s) returned to the free list", 0x0A, 0
 msg_snap_is:       db "Snapshot: ", 0
 msg_snap_of:       db " of ", 0

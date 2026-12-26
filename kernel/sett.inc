@@ -1197,6 +1197,15 @@ sett_save:
         push edx
         push edi
         push esi
+        ; Boot writes the hive before an operator has a chance to run repair.
+        ; If HBFS has refused allocation because the bitmap disagrees with the
+        ; tree, do not touch the store: creating the next generation would
+        ; either fail halfway or, at worst, consume a live block.
+        cmp dword [hbfs_alloc_guard], 0
+        je .sav_guard_ok
+        stc
+        jmp .sav_out
+.sav_guard_ok:
         call sett_compact
         mov edi, sett_image
         mov eax, SETT_MAGIC
