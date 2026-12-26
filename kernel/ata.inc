@@ -685,7 +685,9 @@ ata_wait_drq:
         in al, dx
         in al, dx
         in al, dx
-        mov ecx, 0x100000
+        ; A busy virtual disk can outlast a tight polling loop. Allow
+        ; more polls and yield periodically, even with timer IRQs off.
+        mov ecx, 0x400000
 .poll:
         mov dx, bx
         add dx, ATA_OFF_CMD
@@ -697,6 +699,10 @@ ata_wait_drq:
         test al, ATA_SR_DRQ
         jnz .ready
 .again:
+        test cl, cl
+        jnz .next_poll
+        pause
+.next_poll:
         loop .poll
 .failed:
         pop edx
@@ -728,7 +734,9 @@ ata_wait_complete:
         in al, dx
         in al, dx
         in al, dx
-        mov ecx, 0x100000
+        ; A busy virtual disk can outlast a tight polling loop. Allow
+        ; more polls and yield periodically, even with timer IRQs off.
+        mov ecx, 0x400000
 .poll:
         mov dx, bx
         add dx, ATA_OFF_CMD
@@ -740,6 +748,10 @@ ata_wait_complete:
         test al, ATA_SR_DRQ
         jz .complete
 .again:
+        test cl, cl
+        jnz .next_poll
+        pause
+.next_poll:
         loop .poll
 .failed:
         pop edx
