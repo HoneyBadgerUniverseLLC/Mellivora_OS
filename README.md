@@ -2,6 +2,8 @@
 
 # Mellivora/OS 16.0.0
 
+[Project Wiki](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/wiki)
+
 An independent hobby operating system for 32-bit BIOS-compatible x86 PCs,
 written in assembly and freestanding C. It includes the HB Lair shell,
 HBFS, programming tools, standalone graphics and native applications.
