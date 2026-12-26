@@ -146,7 +146,7 @@ jobs:
       - name: Kernel active workload and HBFS recovery (strict)
         run: make check-kernel-hardening check-hbfs-v4-recovery CHECK_ALLOW_SKIP=0
 
-      - name: HBFS repair cases (13 scenarios, strict)
+      - name: HBFS repair cases (14 scenarios, strict)
         run: make check-repair-cases CHECK_ALLOW_SKIP=0
 
       - name: Runtime assertions over serial console

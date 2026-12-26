@@ -910,6 +910,7 @@ msg_repair_issues:   db "REPAIR_ISSUES", 0x0A, 0
 msg_repair_trouble:  db "REPAIR_TROUBLE", 0x0A, 0
 msg_repair_refused:  db "repair: volume is read-only", 0x0A, 0
 msg_repair_writebad: db "repair: rewrite failed", 0x0A, 0
+msg_repair_snapshot: db "repair: snapshot active; save needed files, then snapshot drop and repair fix", 0x0A, 0
 msg_repair_jrnl:     db "journal discarded", 0x0A, 0
 msg_repair_jrnlbad:  db "repair: journal failed", 0x0A, 0
 msg_repair_jrnl_clean: db "journal is already clean", 0x0A, 0
@@ -973,6 +974,13 @@ cmd_repair:
         add eax, [repair_orphans]
         add eax, [repair_count_bad]
         jz .rp_report_only
+        ; Rewriting bitmap sectors with a live snapshot may need a COW
+        ; allocation. The old bitmap is untrusted and the rebuilt bitmap is
+        ; not durable yet. Never allocate or silently discard a snapshot
+        ; here. The operator may recover files from it, then explicitly drop
+        ; it without freeing any blocks and retry the ownership scan.
+        cmp dword [hbfs_snap_active], 0
+        jne .rp_snapshot_refused
         call repair_apply
         test eax, eax
         jnz .rp_write_failed
@@ -988,6 +996,14 @@ cmd_repair:
         mov edx, 1
         jmp .rp_check
 
+.rp_snapshot_refused:
+        mov dword [hbfs_alloc_guard], 1
+        mov dword [hbfs_bitmap_valid], 0
+        call hbfs_load_bitmap
+        mov esi, msg_repair_snapshot
+        call vga_print
+        popad
+        ret
 .rp_refused:
         call vga_set_error
         mov esi, msg_repair_refused

@@ -383,6 +383,53 @@ def case_missing(base: Path, work: Path) -> None:
     check("strict fsck agrees", ok, report[-300:])
 
 
+def case_snapshot_guard(base: Path, work: Path) -> None:
+    image = work / "snapshot-guard.img"
+    copy_disk(base, image)
+    created = qemu_drive(image, "snapshot create", expect=("snapshot: taken",))
+    check("a snapshot is created", created["ok"], created.get("text", "")[-300:])
+    img = Image(image)
+    name, block, _ = small_file(img)
+    snapshot_block = struct.unpack_from("<I", img.superblock, 112)[0]
+    assert snapshot_block and img.bit(block) and img.bit(snapshot_block)
+    img.f.seek((DATA_START + block * SECTORS_PER_BLOCK) * 512)
+    live_data = img.f.read(SECTORS_PER_BLOCK * 512)
+    img.set_bit(block, False, free_count_delta=1)
+    damaged_bitmap = img._bitmap()
+    img.close()
+
+    refused = qemu_drive(image, "repair fix",
+                         expect=("repair: snapshot active",))
+    check("repair provides an explicit recovery path", refused["ok"],
+          refused.get("text", "")[-300:])
+    read = qemu_drive(image, "snapshot cat /docs/todo.txt",
+                      expect=("Mellivora OS TODO List",))
+    check("snapshot remains readable before explicit drop", read["ok"],
+          read.get("text", "")[-300:])
+    dropped = qemu_drive(image, "snapshot drop",
+                         expect=("snapshot: detached",))
+    check("guarded drop detaches without allocation", dropped["ok"],
+          dropped.get("text", "")[-300:])
+    img = Image(image)
+    check("drop leaves the untrusted bitmap untouched",
+          img._bitmap() == damaged_bitmap)
+    check("snapshot reference is cleared",
+          struct.unpack_from("<I", img.superblock, 112)[0] == 0)
+    img.close()
+    fixed = repair(image, fix=True)
+    check("repair recovers after explicit drop", fixed["fixed"], fixed["verdict"])
+    img = Image(image)
+    check("live file is still allocated", img.bit(block) == 1, name)
+    img.f.seek((DATA_START + block * SECTORS_PER_BLOCK) * 512)
+    check("live file data is unchanged", img.f.read(SECTORS_PER_BLOCK * 512) == live_data)
+    check("snapshot record is reclaimed", img.bit(snapshot_block) == 0)
+    img.close()
+    again = repair(image)
+    check("a reboot agrees the volume is clean", again["clean"], again["verdict"])
+    ok, report = fsck_strict(image)
+    check("strict fsck agrees", ok, report[-300:])
+
+
 def _duplicate(base: Path, work: Path, label: str, bitmap_allocated: bool) -> Path:
     donor = {}
 
@@ -661,6 +708,7 @@ CASE_FUNCS = [
     ("clean", case_clean),
     ("leak", case_leak),
     ("missing", case_missing),
+    ("snapshot-guard", case_snapshot_guard),
     ("duplicate-allocated", case_duplicate_allocated),
     ("duplicate-free", case_duplicate_free),
     ("three-owners", case_three_owners),
